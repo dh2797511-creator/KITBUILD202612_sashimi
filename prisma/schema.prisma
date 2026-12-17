@@ -1,0 +1,67 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id         String   @id @default(uuid())
+  email      String   @unique
+  name       String?
+  isVerified Boolean  @default(false) @map("is_verified")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  reviews Review[]
+
+  @@map("users")
+}
+
+model Course {
+  id            String   @id
+  name          String
+  teacher       String
+  credits       Int
+  requirement   String   // 必修 / 選択 など
+  grade         Int?     // 対象学年
+  semester      String?  // 前期 / 後期 など
+  schedule      String?  // 曜日◯限
+  courseFormat  String?  @map("course_format") // 対面 / オンデマンド など
+  syllabusUrl   String?  @map("syllabus_url")
+  gradingPolicy String?  @map("grading_policy")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  reviews Review[]
+
+  @@map("courses")
+}
+
+model Review {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  courseId       String   @map("course_id")
+  rating         Int      // 総合評価 1〜5
+  easiness       Int?     // 楽単度 1〜5
+  satisfaction   Int?     // 満足度 1〜5
+  costPerf       Int?     @map("cost_perf") // 時間対効果 1〜5
+  homeworkAmount Int?     @map("homework_amount") // 課題量 1〜5
+  examDifficulty Int?     @map("exam_difficulty") // テスト難易度 1〜5
+  courseFormat   String?  @map("course_format") // 授業形態
+  scoreRange     String?  @map("score_range") // 点数範囲 (例: 60〜70)
+  academicYear   String?  @map("academic_year") // 履修年度
+  isRetake       Boolean  @default(false) @map("is_retake") // 再履修か
+  comment        String
+  helpfulCount   Int      @default(0) @map("helpful_count")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
