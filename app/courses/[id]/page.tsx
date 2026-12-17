@@ -1,11 +1,9 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { CourseDetailClient } from "@/components/course-detail-client";
-import { MOCK_COURSES, MOCK_USER, getCourseById } from "@/lib/mock-data";
+import { prisma } from "@/lib/prisma";
+import type { CourseItem } from "@/lib/mock-data";
 
-export function generateStaticParams() {
-  return MOCK_COURSES.map((course) => ({ id: course.id }));
-}
 
 async function CourseDetailContent({
   params,
@@ -13,15 +11,57 @@ async function CourseDetailContent({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const course = getCourseById(id);
 
-  if (!course) {
+  const dbCourse = await prisma.course.findUnique({
+    where: { id },
+    include: {
+      reviews: {
+        orderBy: { createdAt: "desc" },
+      },
+    },
+  });
+
+  if (!dbCourse) {
     notFound();
   }
 
-  const isFavorite = MOCK_USER.favoriteCourseIds.includes(course.id);
+  const yearLevel = dbCourse.grade ? `${dbCourse.grade}年` : "";
+  const term = `${yearLevel}${dbCourse.semester ?? ""}`;
 
-  return <CourseDetailClient course={course} initialFavorite={isFavorite} />;
+  // Prisma のデータを既存の CourseDetailClient が受け取る CourseItem 型に変換
+  const course = {
+    id: dbCourse.id,
+    name: dbCourse.name,
+    teacher: dbCourse.teacher,
+    credits: dbCourse.credits,
+    requirement: dbCourse.requirement,
+    yearLevel,
+    term,
+    schedule: dbCourse.schedule ?? "",
+    courseFormat: dbCourse.courseFormat ?? "",
+    courseTrack: dbCourse.courseFormat ?? "共通",
+    syllabusUrl: dbCourse.syllabusUrl ?? "",
+    syllabusSummary: dbCourse.gradingPolicy ?? "",
+    gradingPolicy: dbCourse.gradingPolicy ?? "",
+    reviews: dbCourse.reviews.map((r) => ({
+      id: r.id,
+      rating: r.rating,
+      easiness: r.easiness ?? 0,
+      satisfaction: r.satisfaction ?? 0,
+      costPerf: r.costPerf ?? 0,
+      homeworkAmount: r.homeworkAmount ?? 0,
+      examDifficulty: r.examDifficulty ?? 0,
+      courseFormat: r.courseFormat ?? "",
+      scoreRange: r.scoreRange ?? "",
+      academicYear: r.academicYear ?? "",
+      isRetake: r.isRetake,
+      comment: r.comment,
+      helpfulCount: r.helpfulCount,
+      createdAt: r.createdAt.toISOString(),
+    })),
+  } as unknown as CourseItem;
+
+  return <CourseDetailClient course={course} initialFavorite={false} />;
 }
 
 export default function CourseDetailPage({
