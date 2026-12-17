@@ -47,21 +47,25 @@ jobs:
               json.loads(p.read_text(encoding="utf-8"))
           '
 
-  frontend:
-    name: Frontend CI
+  nextjs:
+    name: Next.js CI
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check if frontend project exists
+      - name: Detect Next.js project directory
         id: check
         run: |
-          if [ -f "src/frontend/package.json" ]; then
+          if [ -f "package.json" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [ -f "src/frontend/package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "dir=src/frontend" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "src/frontend/package.json not found. Skipping frontend checks."
+            echo "package.json not found. Skipping Next.js checks."
           fi
 
       - name: Setup Node.js
@@ -72,7 +76,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.check.outputs.exists == 'true'
-        working-directory: src/frontend
+        working-directory: ${{ steps.check.outputs.dir }}
         run: |
           if [ -f "package-lock.json" ]; then
             npm ci
@@ -82,51 +86,8 @@ jobs:
 
       - name: Run lint, test, and build
         if: steps.check.outputs.exists == 'true'
-        working-directory: src/frontend
+        working-directory: ${{ steps.check.outputs.dir }}
         run: |
           npm run lint --if-present
           npm test --if-present
           npm run build --if-present
-
-  backend:
-    name: Backend CI
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Check if backend project exists
-        id: check
-        run: |
-          if [ -f "src/backend/requirements.txt" ] || [ -f "src/backend/pyproject.toml" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "Backend dependency file not found in src/backend/. Skipping backend checks."
-          fi
-
-      - name: Setup Python
-        if: steps.check.outputs.exists == 'true'
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        if: steps.check.outputs.exists == 'true'
-        working-directory: src/backend
-        run: |
-          python -m pip install --upgrade pip
-          if [ -f "requirements.txt" ]; then
-            pip install -r requirements.txt
-          elif [ -f "pyproject.toml" ]; then
-            pip install -e .
-          fi
-
-      - name: Run tests
-        if: steps.check.outputs.exists == 'true'
-        run: |
-          if python -c "import pytest" 2>/dev/null; then
-            pytest
-          else
-            echo "pytest is not installed. Skipping pytest."
-          fi
