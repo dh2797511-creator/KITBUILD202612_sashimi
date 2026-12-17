@@ -15,10 +15,19 @@
 - **フレームワーク**: Next.js + TypeScript（画面と API / バックエンド処理を統合開発）
 - **UI**: Tailwind CSS + shadcn/ui + Lucide React
 - **DB・ORM**: Supabase (PostgreSQL) + Prisma（`Users` / `Courses` / `Reviews` の 3 テーブル構成）
-- **認証**: Firebase Auth または Supabase Auth（`@〜.ac.jp` 限定）
+- **認証**: Supabase Auth（`@〜.ac.jp` 限定）
 - **AIモデレーション**: OpenAI Moderation API
-- **データ収集**: Playwright または `pdf-parse`（Webシラバス・PDF履修要項からの自動抽出）
+- **データ収集**: Playwright（Webシラバス・履修要項からの自動抽出）
 - **ホスティング**: Vercel
+
+## ローカル開発の始め方
+
+```bash
+npm install
+npm run dev
+```
+
+ブラウザで `http://localhost:3000` を開いて確認できます。
 
 ## ディレクトリ構成
 
@@ -27,14 +36,16 @@
 ├── .github/                  # GitHub用設定・テンプレート
 │   ├── workflows/            # GitHub Actions (CI)
 │   └── PULL_REQUEST_TEMPLATE.md
+├── app/                      # Next.js App Router（画面・API）
+├── components/               # 共通・UIコンポーネント
 ├── data/                     # 授業データ（履修要項）やサンプルデータ
 │   ├── courses/              # 情報学部 履修要項データ
 │   └── reviews/              # 口コミ関連データ
 ├── docs/                     # 要件定義・企画メモ・設計ドキュメント
 │   ├── idea.md               # 企画メモ
 │   └── requirements.md       # 要件定義・画面仕様
-├── src/                      # アプリケーションのソースコード
-│   └── frontend/             # アプリ実装用（構成確定時にルートまたはここへ配置）
+├── lib/                      # 共通ユーティリティ・ダミーデータ等
+├── public/                   # 静的アセット
 ├── tests/                    # テストコード
 ├── .gitignore                # Git管理対象外の設定
 └── README.md                 # 本ファイル
