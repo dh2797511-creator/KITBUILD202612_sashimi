@@ -8,7 +8,7 @@
 
 | 領域 | 採用技術（候補） | 用途 |
 | :--- | :--- | :--- |
-| 認証 | Firebase Auth / Supabase Auth | 大学メール（`@〜.ac.jp`）限定でのログイン・荒らし防止用 |
+| 認証 | Supabase Auth | 大学メール（`@〜.ac.jp`）限定でのログイン・荒らし防止用 |
 | AIモデレーション | OpenAI Moderation API | 教員への誹謗中傷や不適切なコメントの自動ブロック用 |
 | ホスティング・DB | Vercel + Supabase | サイト公開とデータ保存（無料枠から開始可能） |
 
@@ -19,7 +19,7 @@
 | 役割 | 技術 | 説明 |
 | :--- | :--- | :--- |
 | フレームワーク | Next.js + TypeScript | 画面と裏側の処理（API / Server Actions）をまとめて開発 |
-| データ収集 | Playwright または `pdf-parse` | WebシラバスやPDFの履修要項から授業データを自動抽出 |
+| データ収集 | Playwright | Webシラバスや履修要項から授業データを自動抽出 |
 | DB操作 | Prisma | 「授業」「口コミ」「ユーザー」のデータを安全に管理 |
 | UI表示 | Tailwind CSS + shadcn/ui + Lucide React | 星評価（★）、検索、評価順ソートなどの画面パーツ |
 
