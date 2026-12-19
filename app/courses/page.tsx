@@ -1,0 +1,1008 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
+import { CourseDetailModal } from "@/components/CourseDetailModal";
+import { MyPageSection, type SubmittedReviewSummary } from "@/components/MyPageSection";
+import { ReviewPostModal } from "@/components/ReviewPostModal";
+import {
+    cleanText,
+    extractSubjectGroup,
+    formatSubjectGroupLabel,
+    getCategoryBadgeClass,
+    getSubjectGroupClass,
+    parseMetaBadges,
+    type CourseSummary,
+    type ReviewItem,
+} from "@/lib/reviewMeta";
+
+type ViewMode = "search" | "ranking" | "mypage";
+type SortMode = "recommended" | "rating_desc" | "rating_asc" | "reviews_desc";
+
+type EditTarget = {
+    reviewId: number;
+    rating: number;
+    comment: string;
+};
+
+const AUTHOR_KEY_STORAGE = "kitbuild_author_key_v1";
+const FAVORITES_STORAGE = "kitbuild_favorites_v1";
+const PROFILE_NAME_STORAGE = "kitbuild_profile_name_v1";
+const PROFILE_AVATAR_STORAGE = "kitbuild_profile_avatar_v1";
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+const supabase =
+    supabaseUrl && supabaseAnonKey
+        ? createClient(supabaseUrl, supabaseAnonKey)
+        : null;
+
+function extractAuthorKey(comment?: string | null): string | null {
+    if (!comment) return null;
+    const m = comment.match(/\[投稿者キー:([^\]]+)\]/);
+    return m?.[1]?.trim() || null;
+}
+
+function extractAuthorName(comment?: string | null): string | null {
+    if (!comment) return null;
+    const m = comment.match(/\[投稿者:([^\]]+)\]/);
+    return m?.[1]?.trim() || null;
+}
+
+function extractAuthorEmail(comment?: string | null): string | null {
+    if (!comment) return null;
+    const m = comment.match(/\[投稿者メール:([^\]]+)\]/);
+    return m?.[1]?.trim().toLowerCase() || null;
+}
+
+function normalizeText(value?: string | null): string {
+    return (value ?? "").normalize("NFKC").toLowerCase().trim();
+}
+
+function semesterOrder(semester?: string | null): number {
+    const s = semester ?? "";
+    if (s.includes("前期")) return 0;
+    if (s.includes("後期")) return 1;
+    if (s.includes("通年")) return 2;
+    return 9;
+}
+
+function getOrCreateAuthorKey(): string {
+    if (typeof window === "undefined") return "";
+    const existing = window.localStorage.getItem(AUTHOR_KEY_STORAGE);
+    if (existing && existing.trim()) return existing.trim();
+    const generated =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `kb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(AUTHOR_KEY_STORAGE, generated);
+    return generated;
+}
+
+function SelectChevron() {
+    return (
+        <svg
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+            className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500"
+        >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 8l4 4 4-4" />
+        </svg>
+    );
+}
+
+export default function CoursesPage() {
+    const [courses, setCourses] = useState<CourseSummary[]>([]);
+    const [reviewsByCourse, setReviewsByCourse] = useState<Record<number, ReviewItem[]>>({});
+    const [fetchedDetailIds, setFetchedDetailIds] = useState<number[]>([]);
+    const [reviewsLoading, setReviewsLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+    const [view, setView] = useState<ViewMode>("search");
+    const [query, setQuery] = useState("");
+    const [appliedQuery, setAppliedQuery] = useState("");
+    const [sortMode, setSortMode] = useState<SortMode>("recommended");
+
+    const [filterOpen, setFilterOpen] = useState(false);
+    const [filterMode, setFilterMode] = useState("all");
+    const [filterSemester, setFilterSemester] = useState("all");
+    const [filterGrade, setFilterGrade] = useState("all");
+    const [filterGroup, setFilterGroup] = useState("all");
+    const [filterCredits, setFilterCredits] = useState("all");
+    const [filterTeacher, setFilterTeacher] = useState("all");
+    const [minRating, setMinRating] = useState(0);
+
+    const [page, setPage] = useState(1);
+    const pageSize = 10;
+
+    const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
+    const [postOpen, setPostOpen] = useState(false);
+    const [postCourseId, setPostCourseId] = useState<number>(0);
+    const [postLockedCourse, setPostLockedCourse] = useState(false);
+    const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
+
+    const [authEmail, setAuthEmail] = useState<string | null>(null);
+    const [authorKey, setAuthorKey] = useState<string>("");
+    const [favorites, setFavorites] = useState<number[]>([]);
+    const [likedReviews, setLikedReviews] = useState<number[]>([]);
+    const [profileName, setProfileName] = useState("情報太郎");
+    const [profileAvatar, setProfileAvatar] = useState<string | null>(null);
+    const [loggedOut, setLoggedOut] = useState(false);
+
+    useEffect(() => {
+        if (!supabase) return;
+        let active = true;
+
+        supabase.auth.getUser().then(({ data }) => {
+            if (!active) return;
+            setAuthEmail(data.user?.email?.trim().toLowerCase() ?? null);
+        });
+
+        const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+            if (!active) return;
+            setAuthEmail(session?.user?.email?.trim().toLowerCase() ?? null);
+        });
+
+        return () => {
+            active = false;
+            listener.subscription.unsubscribe();
+        };
+    }, []);
+
+    useEffect(() => {
+        setAuthorKey(getOrCreateAuthorKey());
+        try {
+            const favRaw = window.localStorage.getItem(FAVORITES_STORAGE);
+            if (favRaw) {
+                const parsed = JSON.parse(favRaw);
+                if (Array.isArray(parsed)) {
+                    setFavorites(parsed.map(Number).filter((n) => Number.isInteger(n) && n > 0));
+                }
+            }
+            const nameRaw = window.localStorage.getItem(PROFILE_NAME_STORAGE);
+            if (nameRaw && nameRaw.trim()) setProfileName(nameRaw.trim());
+            const avatarRaw = window.localStorage.getItem(PROFILE_AVATAR_STORAGE);
+            if (avatarRaw) setProfileAvatar(avatarRaw);
+        } catch {
+            // ignore storage errors
+        }
+    }, []);
+
+    const fetchCourseDetail = useCallback(async (courseId: number) => {
+        try {
+            const res = await fetch(`/api/courses/${courseId}`, { cache: "no-store" });
+            if (!res.ok) return;
+            const data = await res.json();
+            const course: CourseSummary | undefined = data.course;
+            const reviews: ReviewItem[] = Array.isArray(data.reviews) ? data.reviews : [];
+
+            setFetchedDetailIds((prev) => (prev.includes(courseId) ? prev : [...prev, courseId]));
+            setReviewsByCourse((prev) => ({ ...prev, [courseId]: reviews }));
+            if (course) {
+                setCourses((prev) =>
+                    prev.map((c) =>
+                        c.id === courseId
+                            ? {
+                                ...c,
+                                ...course,
+                                reviewCount: course.reviewCount ?? reviews.length,
+                                avgRating: course.avgRating ?? null,
+                            }
+                            : c
+                    )
+                );
+            }
+        } catch {
+            // ignore transient fetch error
+        }
+    }, []);
+
+    const fetchCourses = useCallback(async () => {
+        setLoading(true);
+        setErrorMsg(null);
+        try {
+            const res = await fetch("/api/courses", { cache: "no-store" });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.error || "講義一覧の取得に失敗しました");
+            }
+            const list: CourseSummary[] = Array.isArray(data.courses) ? data.courses : [];
+            setCourses(list);
+        } catch (err) {
+            setErrorMsg(err instanceof Error ? err.message : "講義一覧の取得に失敗しました");
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    const resetToSearchTop = useCallback(() => {
+        setView("search");
+        setSelectedCourseId(null);
+        setPostOpen(false);
+        setEditTarget(null);
+        setPage(1);
+        if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }, []);
+
+    const goToSearchBar = useCallback(() => {
+        setView("search");
+        setSelectedCourseId(null);
+        setPostOpen(false);
+        setEditTarget(null);
+        setQuery("");
+        setAppliedQuery("");
+        setFilterMode("all");
+        setFilterSemester("all");
+        setFilterGrade("all");
+        setFilterGroup("all");
+        setFilterCredits("all");
+        setFilterTeacher("all");
+        setMinRating(0);
+        setPage(1);
+        if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchCourses();
+    }, [fetchCourses]);
+
+    useEffect(() => {
+        if (selectedCourseId) {
+            fetchCourseDetail(selectedCourseId);
+        }
+    }, [selectedCourseId, fetchCourseDetail]);
+
+    useEffect(() => {
+        if (view !== "mypage") {
+            setReviewsLoading(false);
+            return;
+        }
+        if (loading || courses.length === 0) return;
+
+        const fetchedSet = new Set(fetchedDetailIds);
+        const targets = courses.filter(
+            (c) => !fetchedSet.has(c.id) && (c.reviewCount ?? 0) > 0
+        );
+        if (targets.length === 0) {
+            setReviewsLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+        setReviewsLoading(true);
+        (async () => {
+            try {
+                for (const c of targets) {
+                    if (cancelled) return;
+                    await fetchCourseDetail(c.id);
+                }
+            } finally {
+                if (!cancelled) setReviewsLoading(false);
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [view, loading, courses, fetchedDetailIds, fetchCourseDetail]);
+
+    const handleExecuteSearch = () => {
+        setAppliedQuery(query);
+        setPage(1);
+    };
+
+    const toggleLikeReview = (reviewId: number) => {
+        setLikedReviews((prev) =>
+            prev.includes(reviewId) ? prev.filter((id) => id !== reviewId) : [...prev, reviewId]
+        );
+    };
+
+    const toggleFavorite = (courseId: number) => {
+        setFavorites((prev) => {
+            const next = prev.includes(courseId)
+                ? prev.filter((id) => id !== courseId)
+                : [...prev, courseId];
+            try {
+                window.localStorage.setItem(FAVORITES_STORAGE, JSON.stringify(next));
+            } catch {
+                // ignore
+            }
+            return next;
+        });
+    };
+
+    const handleChangeProfileName = (name: string) => {
+        setProfileName(name);
+        try {
+            window.localStorage.setItem(PROFILE_NAME_STORAGE, name);
+        } catch {
+            // ignore
+        }
+    };
+
+    const handleChangeProfileAvatar = (dataUrl: string | null) => {
+        setProfileAvatar(dataUrl);
+        try {
+            if (dataUrl) {
+                window.localStorage.setItem(PROFILE_AVATAR_STORAGE, dataUrl);
+            } else {
+                window.localStorage.removeItem(PROFILE_AVATAR_STORAGE);
+            }
+        } catch {
+            // ignore
+        }
+    };
+
+    const semesterOptions = useMemo(() => {
+        const set = new Set<string>();
+        for (const c of courses) {
+            const s = cleanText(c.semester);
+            if (s) set.add(s);
+        }
+        return Array.from(set).sort(
+            (a, b) => semesterOrder(a) - semesterOrder(b) || a.localeCompare(b, "ja")
+        );
+    }, [courses]);
+
+    const modeOptions = useMemo(() => {
+        const set = new Set<string>();
+        for (const c of courses) {
+            const m = parseMetaBadges(c).mode;
+            if (m) set.add(m);
+        }
+        return Array.from(set);
+    }, [courses]);
+
+    const creditsOptions = useMemo(() => {
+        const set = new Set<string>();
+        for (const c of courses) {
+            const cr = parseMetaBadges(c).credits;
+            if (cr) set.add(cr);
+        }
+        return Array.from(set).sort((a, b) => a.localeCompare(b, "ja"));
+    }, [courses]);
+
+    const teacherOptions = useMemo(() => {
+        const set = new Set<string>();
+        for (const c of courses) {
+            const t = cleanText(c.teacher);
+            if (t) set.add(t);
+        }
+        return Array.from(set).sort((a, b) => a.localeCompare(b, "ja"));
+    }, [courses]);
+
+    const filteredCourses = useMemo(() => {
+        const q = normalizeText(appliedQuery);
+        const list = courses.filter((c) => {
+            if (q) {
+                const hay = normalizeText(
+                    `${c.title} ${c.teacher ?? ""} ${c.semester ?? ""} ${c.scheduleText ?? ""} ${c.syllabusSummary ?? ""}`
+                );
+                if (!hay.includes(q)) return false;
+            }
+            const badges = parseMetaBadges(c);
+            if (filterMode !== "all" && (badges.mode ?? "") !== filterMode) {
+                return false;
+            }
+            if (filterSemester !== "all" && cleanText(c.semester) !== filterSemester) {
+                return false;
+            }
+            if (filterGrade !== "all" && !(c.scheduleText ?? "").includes(filterGrade)) {
+                return false;
+            }
+            if (filterGroup !== "all") {
+                const group = extractSubjectGroup(c);
+                if (group !== filterGroup) return false;
+            }
+            if (filterCredits !== "all" && (badges.credits ?? "") !== filterCredits) {
+                return false;
+            }
+            if (filterTeacher !== "all" && cleanText(c.teacher) !== filterTeacher) {
+                return false;
+            }
+            if (minRating > 0) {
+                const avg = c.avgRating ?? 0;
+                if ((c.reviewCount ?? 0) === 0 || avg < minRating) return false;
+            }
+            return true;
+        });
+
+        if (sortMode === "rating_desc") {
+            return [...list].sort(
+                (a, b) =>
+                    (b.avgRating ?? -1) - (a.avgRating ?? -1) ||
+                    (b.reviewCount ?? 0) - (a.reviewCount ?? 0) ||
+                    a.id - b.id
+            );
+        }
+        if (sortMode === "rating_asc") {
+            return [...list].sort(
+                (a, b) =>
+                    (a.avgRating ?? 999) - (b.avgRating ?? 999) ||
+                    (b.reviewCount ?? 0) - (a.reviewCount ?? 0) ||
+                    a.id - b.id
+            );
+        }
+        if (sortMode === "reviews_desc") {
+            return [...list].sort(
+                (a, b) =>
+                    (b.reviewCount ?? 0) - (a.reviewCount ?? 0) ||
+                    (b.avgRating ?? -1) - (a.avgRating ?? -1) ||
+                    a.id - b.id
+            );
+        }
+        return list;
+    }, [
+        courses,
+        appliedQuery,
+        filterMode,
+        filterSemester,
+        filterGrade,
+        filterGroup,
+        filterCredits,
+        filterTeacher,
+        minRating,
+        sortMode,
+    ]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [
+        appliedQuery,
+        filterMode,
+        filterSemester,
+        filterGrade,
+        filterGroup,
+        filterCredits,
+        filterTeacher,
+        minRating,
+        sortMode,
+        view,
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(filteredCourses.length / pageSize));
+    const pagedCourses = useMemo(() => {
+        const start = (page - 1) * pageSize;
+        return filteredCourses.slice(start, start + pageSize);
+    }, [filteredCourses, page]);
+
+    const rankingCourses = useMemo(() => {
+        return [...courses]
+            .filter((c) => (c.reviewCount ?? 0) > 0)
+            .sort(
+                (a, b) =>
+                    (b.avgRating ?? 0) - (a.avgRating ?? 0) ||
+                    (b.reviewCount ?? 0) - (a.reviewCount ?? 0)
+            )
+            .slice(0, 30);
+    }, [courses]);
+
+    const favoriteCourses = useMemo(() => {
+        const favSet = new Set(favorites);
+        return courses.filter((c) => favSet.has(c.id));
+    }, [courses, favorites]);
+
+    const submittedReviews = useMemo<SubmittedReviewSummary[]>(() => {
+        const items: SubmittedReviewSummary[] = [];
+        for (const c of courses) {
+            const revs = reviewsByCourse[c.id] ?? [];
+            for (const r of revs) {
+                const parsedEmail = extractAuthorEmail(r.comment);
+                const parsedKey = extractAuthorKey(r.comment);
+                const parsedName = extractAuthorName(r.comment);
+
+                const matchesEmail = Boolean(authEmail && parsedEmail === authEmail);
+                const matchesKey = !parsedEmail && Boolean(authorKey && parsedKey === authorKey);
+                const matchesName =
+                    !parsedEmail &&
+                    !parsedKey &&
+                    Boolean(profileName && parsedName === profileName);
+
+                if (matchesEmail || matchesKey || matchesName) {
+                    items.push({
+                        id: r.id,
+                        courseId: c.id,
+                        courseTitle: cleanText(c.title),
+                        rating: r.rating,
+                        comment: r.comment ?? "",
+                        createdAt: r.createdAt,
+                    });
+                }
+            }
+        }
+        return items.sort((a, b) => b.id - a.id);
+    }, [courses, reviewsByCourse, authEmail, authorKey, profileName]);
+
+    const selectedCourse = useMemo(
+        () => courses.find((c) => c.id === selectedCourseId) ?? null,
+        [courses, selectedCourseId]
+    );
+
+    const navButtonClass = (active: boolean) =>
+        `px-3.5 py-1.5 rounded-full text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${active
+            ? "bg-stone-200/80 text-stone-900"
+            : "text-stone-700 hover:bg-stone-100"
+        }`;
+
+    const navIconClass = (active: boolean) =>
+        `w-6 h-6 rounded-full border flex items-center justify-center ${active ? "border-stone-300 bg-[#FAF9F7]" : "border-stone-300/80"
+        }`;
+
+    return (
+        <div className="min-h-screen bg-[#F3F2EF] text-stone-800">
+            <header className="sticky top-0 z-30 h-16 bg-[#FAF9F7]/95 backdrop-blur border-b border-stone-200/90">
+                <div className="w-full px-6 h-full flex items-center justify-between gap-4 overflow-x-auto">
+                    <button
+                        type="button"
+                        onClick={resetToSearchTop}
+                        className="flex items-center gap-2.5 font-extrabold text-xl text-stone-900 whitespace-nowrap shrink-0"
+                    >
+                        <span className="w-10 h-10 rounded-full bg-stone-100 border border-stone-200/90 text-slate-700 flex items-center justify-center">
+                            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                                <path d="M12 6.5c-2.2-1.4-5-1.6-7.5-1v12.2c2.5-.6 5.3-.4 7.5 1 2.2-1.4 5-1.6 7.5-1V5.5c-2.5-.6-5.3-.4-7.5 1Z" strokeLinejoin="round" />
+                                <path d="M12 6.5v12.2" strokeLinecap="round" />
+                            </svg>
+                        </span>
+                        <span>大学日記</span>
+                    </button>
+
+                    <nav className="flex items-center gap-2 shrink-0 ml-auto">
+                        <button
+                            type="button"
+                            onClick={goToSearchBar}
+                            className={navButtonClass(view === "search")}
+                        >
+                            <span className={navIconClass(view === "search")}>
+                                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="6.5" />
+                                    <path d="M16 16l4.5 4.5" strokeLinecap="round" />
+                                </svg>
+                            </span>
+                            <span>授業を探す</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setView("ranking")}
+                            className={navButtonClass(view === "ranking")}
+                        >
+                            <span className={navIconClass(view === "ranking")}>
+                                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                                    <path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" />
+                                    <path d="M8 6H5a2 2 0 0 0 2 3M16 6h3a2 2 0 0 1-2 3" strokeLinecap="round" />
+                                    <path d="M12 13v4M8 20h8" strokeLinecap="round" />
+                                </svg>
+                            </span>
+                            <span>ランキング</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setEditTarget(null);
+                                setPostLockedCourse(false);
+                                if (courses.length > 0 && !postCourseId) {
+                                    setPostCourseId(courses[0].id);
+                                }
+                                setPostOpen(true);
+                            }}
+                            className={navButtonClass(postOpen)}
+                        >
+                            <span className={navIconClass(postOpen)}>
+                                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                                    <path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5" strokeLinecap="round" />
+                                    <path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" strokeLinejoin="round" />
+                                </svg>
+                            </span>
+                            <span>投稿</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setView("mypage")}
+                            className={navButtonClass(view === "mypage")}
+                        >
+                            <span className={navIconClass(view === "mypage")}>
+                                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                                    <circle cx="12" cy="8.5" r="3.5" />
+                                    <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" strokeLinecap="round" />
+                                </svg>
+                            </span>
+                            <span>マイページ</span>
+                        </button>
+                    </nav>
+                </div>
+            </header>
+
+            <main className="max-w-[1100px] mx-auto px-6 py-6 space-y-5">
+                {errorMsg && (
+                    <div className="rounded-2xl border border-rose-200/80 bg-rose-50/70 px-4 py-3 text-sm text-rose-800">
+                        {errorMsg}
+                    </div>
+                )}
+
+                {view === "search" && (
+                    <>
+                        <div className="flex flex-col sm:flex-row gap-2.5">
+                            <div className="relative flex-1 min-w-0">
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.9"
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+                                >
+                                    <circle cx="11" cy="11" r="6.5" />
+                                    <path d="M16 16l4.5 4.5" strokeLinecap="round" />
+                                </svg>
+                                <input
+                                    type="text"
+                                    value={query}
+                                    onChange={(e) => setQuery(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            handleExecuteSearch();
+                                        }
+                                    }}
+                                    placeholder="講義名・教員名・科目名などで検索..."
+                                    className="w-full h-11 pl-10 pr-4 rounded-xl bg-white border border-stone-300/90 text-sm text-stone-800 focus:outline-none focus:border-stone-500"
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleExecuteSearch}
+                                className="h-11 px-5 rounded-xl bg-slate-800 hover:bg-slate-900 text-stone-50 text-sm font-bold shrink-0 whitespace-nowrap transition-colors"
+                            >
+                                検索
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setFilterOpen((prev) => !prev)}
+                                aria-label="絞り込み"
+                                title="絞り込み"
+                                className={`h-11 w-11 rounded-xl border inline-flex items-center justify-center shrink-0 transition-colors ${filterOpen
+                                    ? "border-stone-400 bg-stone-200/80 text-stone-900"
+                                    : "border-stone-300/90 bg-white text-stone-700 hover:bg-stone-100"
+                                    }`}
+                            >
+                                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                                    <path d="M4 6h16M7 12h10M10 18h4" strokeLinecap="round" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        {filterOpen && (
+                            <div className="bg-[#FAF9F7] border border-stone-200/90 rounded-2xl p-3.5 shadow-sm grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                                {[
+                                    {
+                                        key: "mode",
+                                        value: filterMode,
+                                        onChange: (v: string) => setFilterMode(v),
+                                        options: [
+                                            { value: "all", label: "授業形態：すべて" },
+                                            ...modeOptions.map((m) => ({ value: m, label: m })),
+                                        ],
+                                    },
+                                    {
+                                        key: "semester",
+                                        value: filterSemester,
+                                        onChange: (v: string) => setFilterSemester(v),
+                                        options: [
+                                            { value: "all", label: "開講期：すべて" },
+                                            ...semesterOptions.map((s) => ({ value: s, label: s })),
+                                        ],
+                                    },
+                                    {
+                                        key: "grade",
+                                        value: filterGrade,
+                                        onChange: (v: string) => setFilterGrade(v),
+                                        options: [
+                                            { value: "all", label: "学年：すべて" },
+                                            ...["1年次", "2年次", "3年次", "4年次"].map((g) => ({ value: g, label: g })),
+                                        ],
+                                    },
+                                    {
+                                        key: "group",
+                                        value: filterGroup,
+                                        onChange: (v: string) => setFilterGroup(v),
+                                        options: [
+                                            { value: "all", label: "科目区分：すべて" },
+                                            { value: "外国語", label: "外国語科目" },
+                                            { value: "専門科目", label: "専門科目" },
+                                            { value: "共通教養科目", label: "共通教養科目" },
+                                        ],
+                                    },
+                                    {
+                                        key: "credits",
+                                        value: filterCredits,
+                                        onChange: (v: string) => setFilterCredits(v),
+                                        options: [
+                                            { value: "all", label: "単位数：すべて" },
+                                            ...creditsOptions.map((cr) => ({ value: cr, label: cr })),
+                                        ],
+                                    },
+                                    {
+                                        key: "teacher",
+                                        value: filterTeacher,
+                                        onChange: (v: string) => setFilterTeacher(v),
+                                        options: [
+                                            { value: "all", label: "教員名：すべて" },
+                                            ...teacherOptions.map((t) => ({ value: t, label: t })),
+                                        ],
+                                    },
+                                ].map((item) => (
+                                    <div key={item.key} className="relative min-w-0">
+                                        <select
+                                            value={item.value}
+                                            onChange={(e) => item.onChange(e.target.value)}
+                                            className="h-10 w-full pl-3.5 pr-9 rounded-xl bg-white border border-stone-300/90 text-xs font-bold text-stone-800 appearance-none truncate focus:outline-none focus:border-stone-500"
+                                        >
+                                            {item.options.map((opt) => (
+                                                <option key={opt.value} value={opt.value}>
+                                                    {opt.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <SelectChevron />
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs font-bold text-stone-500">
+                                {loading
+                                    ? "読み込み中..."
+                                    : `${filteredCourses.length} 件該当（${pagedCourses.length} 件表示）`}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <div className="relative min-w-[148px]">
+                                    <select
+                                        value={String(minRating)}
+                                        onChange={(e) => setMinRating(Number(e.target.value))}
+                                        className="h-9 w-full pl-3 pr-9 rounded-xl bg-white border border-stone-300/90 text-xs font-bold text-stone-800 appearance-none truncate focus:outline-none focus:border-stone-500"
+                                    >
+                                        <option value="0">評価：すべて</option>
+                                        <option value="4.5">★4.5以上</option>
+                                        <option value="4">★4.0以上</option>
+                                        <option value="3">★3.0以上</option>
+                                    </select>
+                                    <SelectChevron />
+                                </div>
+
+                                <div className="relative min-w-[164px]">
+                                    <select
+                                        value={sortMode}
+                                        onChange={(e) => setSortMode(e.target.value as SortMode)}
+                                        className="h-9 w-full pl-3 pr-9 rounded-xl bg-white border border-stone-300/90 text-xs font-bold text-stone-800 appearance-none truncate focus:outline-none focus:border-stone-500"
+                                    >
+                                        <option value="recommended">おすすめ順</option>
+                                        <option value="rating_desc">評価が高い順</option>
+                                        <option value="rating_asc">評価が低い順</option>
+                                        <option value="reviews_desc">口コミ数順</option>
+                                    </select>
+                                    <SelectChevron />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="space-y-3">
+                            {pagedCourses.map((course) => {
+                                const badges = parseMetaBadges(course);
+                                const subjectGroup = extractSubjectGroup(course);
+                                const subjectGroupLabel = formatSubjectGroupLabel(subjectGroup);
+                                const hasRating = (course.reviewCount ?? 0) > 0 && course.avgRating != null;
+                                const metaTags = [badges.termBadge, badges.mode].filter(
+                                    (t): t is string => Boolean(t)
+                                );
+                                return (
+                                    <div
+                                        key={course.id}
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => setSelectedCourseId(course.id)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" || e.key === " ") {
+                                                e.preventDefault();
+                                                setSelectedCourseId(course.id);
+                                            }
+                                        }}
+                                        className="rounded-2xl bg-white border border-stone-200/90 p-5 cursor-pointer hover:border-stone-400 transition-colors space-y-2.5"
+                                    >
+                                        <div className="text-base font-extrabold text-stone-900">
+                                            {cleanText(course.title)}
+                                        </div>
+                                        <div className="text-xs text-stone-500">
+                                            {cleanText(course.teacher) || "教員未設定"}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {badges.category && (
+                                                <span
+                                                    className={`h-6 px-2.5 inline-flex items-center rounded-md text-[11px] font-bold border opacity-85 ${getCategoryBadgeClass(badges.category)}`}
+                                                >
+                                                    {badges.category}
+                                                </span>
+                                            )}
+                                            {subjectGroup && subjectGroupLabel && (
+                                                <span
+                                                    className={`h-6 px-2.5 inline-flex items-center rounded-md text-[11px] font-bold border opacity-85 ${getSubjectGroupClass(subjectGroup)}`}
+                                                >
+                                                    {subjectGroupLabel}
+                                                </span>
+                                            )}
+                                            {metaTags.map((tag, i) => (
+                                                <span
+                                                    key={`${tag}-${i}`}
+                                                    className="h-6 px-2.5 inline-flex items-center rounded-md border border-stone-200/80 bg-stone-100 text-stone-700 text-[11px] font-bold"
+                                                >
+                                                    {tag}
+                                                </span>
+                                            ))}
+                                        </div>
+                                        <div className="text-xs font-bold text-amber-600/90">
+                                            {hasRating
+                                                ? `★${Number(course.avgRating).toFixed(1)}（${course.reviewCount}件）`
+                                                : "未評価"}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        {totalPages > 1 && (
+                            <div className="flex items-center justify-center gap-3 pt-2">
+                                <button
+                                    type="button"
+                                    disabled={page <= 1}
+                                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                    className="px-3.5 py-1.5 rounded-lg border border-stone-300 bg-[#FAF9F7] text-xs font-bold text-stone-700 disabled:opacity-40"
+                                >
+                                    前へ
+                                </button>
+                                <span className="text-xs font-bold text-stone-600">
+                                    {page} / {totalPages}
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={page >= totalPages}
+                                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                    className="px-3.5 py-1.5 rounded-lg border border-stone-300 bg-[#FAF9F7] text-xs font-bold text-stone-700 disabled:opacity-40"
+                                >
+                                    次へ
+                                </button>
+                            </div>
+                        )}
+                    </>
+                )}
+
+                {view === "ranking" && (
+                    <div className="space-y-3">
+                        <h1 className="text-lg font-extrabold text-stone-900">評価ランキング</h1>
+                        {rankingCourses.length === 0 ? (
+                            <div className="rounded-2xl border border-dashed border-stone-200 bg-[#FAF9F7] p-8 text-center text-sm text-stone-400">
+                                まだ評価データがありません
+                            </div>
+                        ) : (
+                            rankingCourses.map((course, idx) => (
+                                <div
+                                    key={course.id}
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => setSelectedCourseId(course.id)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            setSelectedCourseId(course.id);
+                                        }
+                                    }}
+                                    className="rounded-2xl bg-white border border-stone-200/90 p-4 cursor-pointer hover:border-stone-400 flex items-center justify-between gap-4"
+                                >
+                                    <div>
+                                        <div className="text-xs font-bold text-stone-600">
+                                            #{idx + 1}
+                                        </div>
+                                        <div className="text-sm font-extrabold text-stone-900">
+                                            {cleanText(course.title)}
+                                        </div>
+                                        <div className="text-xs text-stone-500">
+                                            {cleanText(course.teacher) || "教員未設定"}
+                                        </div>
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                        <div className="text-sm font-extrabold text-amber-600/90">
+                                            ★{Number(course.avgRating).toFixed(1)}
+                                        </div>
+                                        <div className="text-[11px] text-stone-400">
+                                            {course.reviewCount ?? 0}件
+                                        </div>
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                )}
+
+                {view === "mypage" && (
+                    <MyPageSection
+                        profileName={profileName}
+                        onChangeProfileName={handleChangeProfileName}
+                        profileAvatar={profileAvatar}
+                        onChangeProfileAvatar={handleChangeProfileAvatar}
+                        loggedOut={loggedOut}
+                        onToggleLogout={() => setLoggedOut((v) => !v)}
+                        submittedReviews={submittedReviews}
+                        reviewsLoading={reviewsLoading}
+                        authorKey={authorKey}
+                        onEditReview={(item) => {
+                            setPostCourseId(item.courseId);
+                            setPostLockedCourse(true);
+                            setEditTarget({
+                                reviewId: item.id,
+                                rating: item.rating,
+                                comment: item.comment,
+                            });
+                            setPostOpen(true);
+                        }}
+                        onReviewDeleted={async (courseId) => {
+                            await fetchCourseDetail(courseId);
+                            await fetchCourses();
+                        }}
+                        favoriteCourses={favoriteCourses}
+                        onOpenCourse={(courseId) => setSelectedCourseId(courseId)}
+                    />
+                )}
+            </main>
+
+            {selectedCourse && (
+                <CourseDetailModal
+                    course={selectedCourse}
+                    reviews={reviewsByCourse[selectedCourse.id] ?? []}
+                    loading={loading}
+                    isFavorite={favorites.includes(selectedCourse.id)}
+                    likedReviews={likedReviews}
+                    onToggleFavorite={(id) => toggleFavorite(id)}
+                    onToggleLikeReview={(id) => toggleLikeReview(id)}
+                    onClose={() => setSelectedCourseId(null)}
+                    onOpenPostModal={(courseId) => {
+                        setEditTarget(null);
+                        setPostCourseId(courseId);
+                        setPostLockedCourse(true);
+                        setPostOpen(true);
+                    }}
+                />
+            )}
+
+            {postOpen && (
+                <ReviewPostModal
+                    courses={courses}
+                    reviewsByCourse={reviewsByCourse}
+                    initialCourseId={postCourseId}
+                    lockedCourse={postLockedCourse}
+                    editTarget={editTarget}
+                    profileName={profileName}
+                    onClose={() => {
+                        setPostOpen(false);
+                        setEditTarget(null);
+                    }}
+                    onSubmitted={async (courseId: number) => {
+                        setPostOpen(false);
+                        setEditTarget(null);
+                        await fetchCourseDetail(courseId);
+                        await fetchCourses();
+                    }}
+                />
+            )}
+        </div>
+    );
+}
