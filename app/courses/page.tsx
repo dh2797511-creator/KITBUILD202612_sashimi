@@ -1,10 +1,13 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { CourseDetailModal } from "@/components/CourseDetailModal";
 import { MyPageSection, type SubmittedReviewSummary } from "@/components/MyPageSection";
 import { ReviewPostModal } from "@/components/ReviewPostModal";
+import { normalizeCourseTitle } from "@/lib/courseTitle";
 import {
     cleanText,
     extractSubjectGroup,
@@ -23,6 +26,20 @@ type EditTarget = {
     reviewId: number;
     rating: number;
     comment: string;
+};
+
+type InstructorProfile = {
+    key: string;
+    name: string;
+    courseCount: number;
+    reviewCount: number;
+    ratingAvg: number | null;
+    courses: Array<{
+        id: string;
+        title: string;
+        ratingAvg: number | null;
+        reviewCount: number;
+    }>;
 };
 
 const AUTHOR_KEY_STORAGE = "kitbuild_author_key_v1";
@@ -94,6 +111,127 @@ function SelectChevron() {
     );
 }
 
+function InstructorProfileModal({
+    instructorKey,
+    initialName,
+    onClose,
+    onSelectCourse,
+}: {
+    instructorKey: string | null;
+    initialName?: string;
+    onClose: () => void;
+    onSelectCourse?: (courseId: string) => void;
+}) {
+    const [profile, setProfile] = useState<InstructorProfile | null>(null);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (!instructorKey) return;
+        let active = true;
+        setLoading(true);
+        setProfile(null);
+
+        fetch(`/api/instructors?q=${encodeURIComponent(initialName ?? instructorKey)}`, {
+            cache: "no-store",
+        })
+            .then(async (res) => {
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                return res.json();
+            })
+            .then((data: { instructors?: InstructorProfile[] }) => {
+                if (!active) return;
+                const matched =
+                    data.instructors?.find((i) => i.key === instructorKey) ??
+                    data.instructors?.[0] ??
+                    null;
+                setProfile(matched);
+            })
+            .catch(() => {
+                if (!active) return;
+                setProfile(null);
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [instructorKey, initialName]);
+
+    if (!instructorKey) return null;
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+                <div className="flex items-start justify-between gap-4">
+                    <div>
+                        <p className="text-xs text-neutral-500">教員プロフィール</p>
+                        <h2 className="text-xl font-bold">{profile?.name ?? initialName ?? instructorKey}</h2>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded border px-2.5 py-1 text-sm"
+                    >
+                        閉じる
+                    </button>
+                </div>
+
+                {loading ? (
+                    <p className="mt-4 text-sm text-neutral-500">読み込み中...</p>
+                ) : !profile ? (
+                    <p className="mt-4 text-sm text-neutral-500">プロフィールが見つかりませんでした。</p>
+                ) : (
+                    <div className="mt-4 space-y-4">
+                        <div className="grid grid-cols-3 gap-2 rounded-lg bg-neutral-50 p-3 text-center text-sm">
+                            <div>
+                                <div className="text-xs text-neutral-500">担当授業</div>
+                                <div className="font-semibold">{profile.courseCount}</div>
+                            </div>
+                            <div>
+                                <div className="text-xs text-neutral-500">口コミ数</div>
+                                <div className="font-semibold">{profile.reviewCount}</div>
+                            </div>
+                            <div>
+                                <div className="text-xs text-neutral-500">平均評価</div>
+                                <div className="font-semibold">
+                                    {profile.ratingAvg !== null ? profile.ratingAvg.toFixed(2) : "-"}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h3 className="mb-2 text-sm font-semibold">担当授業一覧</h3>
+                            <ul className="space-y-1.5">
+                                {profile.courses.map((course) => (
+                                    <li key={course.id}>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                onClose();
+                                                onSelectCourse?.(course.id);
+                                            }}
+                                            className="flex w-full items-center justify-between rounded border px-3 py-2 text-left text-sm hover:bg-neutral-50"
+                                        >
+                                            <span>{course.title}</span>
+                                            <span className="text-xs text-neutral-500">
+                                                {course.ratingAvg !== null ? `★${course.ratingAvg}` : "未評価"} ({course.reviewCount})
+                                            </span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
 export default function CoursesPage() {
     const [courses, setCourses] = useState<CourseSummary[]>([]);
     const [reviewsByCourse, setReviewsByCourse] = useState<Record<number, ReviewItem[]>>({});
@@ -120,6 +258,10 @@ export default function CoursesPage() {
     const pageSize = 10;
 
     const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
+    const [selectedInstructor, setSelectedInstructor] = useState<{
+        key: string;
+        name: string;
+    } | null>(null);
     const [postOpen, setPostOpen] = useState(false);
     const [postCourseId, setPostCourseId] = useState<number>(0);
     const [postLockedCourse, setPostLockedCourse] = useState(false);
@@ -222,6 +364,7 @@ export default function CoursesPage() {
     const resetToSearchTop = useCallback(() => {
         setView("search");
         setSelectedCourseId(null);
+        setSelectedInstructor(null);
         setPostOpen(false);
         setEditTarget(null);
         setPage(1);
@@ -233,6 +376,7 @@ export default function CoursesPage() {
     const goToSearchBar = useCallback(() => {
         setView("search");
         setSelectedCourseId(null);
+        setSelectedInstructor(null);
         setPostOpen(false);
         setEditTarget(null);
         setQuery("");
@@ -806,6 +950,7 @@ export default function CoursesPage() {
                                 const metaTags = [badges.termBadge, badges.mode].filter(
                                     (t): t is string => Boolean(t)
                                 );
+                                const teacherLabel = cleanText(course.teacher);
                                 return (
                                     <div
                                         key={course.id}
@@ -824,7 +969,23 @@ export default function CoursesPage() {
                                             {cleanText(course.title)}
                                         </div>
                                         <div className="text-xs text-stone-500">
-                                            {cleanText(course.teacher) || "教員未設定"}
+                                            {teacherLabel ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setSelectedInstructor({
+                                                            key: normalizeCourseTitle(teacherLabel),
+                                                            name: teacherLabel,
+                                                        });
+                                                    }}
+                                                    className="underline hover:text-stone-800"
+                                                >
+                                                    {teacherLabel}
+                                                </button>
+                                            ) : (
+                                                "教員未設定"
+                                            )}
                                         </div>
                                         <div className="flex flex-wrap items-center gap-1.5">
                                             {badges.category && (
@@ -916,7 +1077,24 @@ export default function CoursesPage() {
                                             {cleanText(course.title)}
                                         </div>
                                         <div className="text-xs text-stone-500">
-                                            {cleanText(course.teacher) || "教員未設定"}
+                                            {cleanText(course.teacher) ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        const teacherLabel = cleanText(course.teacher);
+                                                        setSelectedInstructor({
+                                                            key: normalizeCourseTitle(teacherLabel),
+                                                            name: teacherLabel,
+                                                        });
+                                                    }}
+                                                    className="underline hover:text-stone-800"
+                                                >
+                                                    {cleanText(course.teacher)}
+                                                </button>
+                                            ) : (
+                                                "教員未設定"
+                                            )}
                                         </div>
                                     </div>
                                     <div className="text-right shrink-0">
@@ -963,6 +1141,18 @@ export default function CoursesPage() {
                     />
                 )}
             </main>
+
+            <InstructorProfileModal
+                instructorKey={selectedInstructor?.key ?? null}
+                initialName={selectedInstructor?.name}
+                onClose={() => setSelectedInstructor(null)}
+                onSelectCourse={(courseId) => {
+                    const numId = Number(courseId);
+                    if (Number.isFinite(numId)) {
+                        setSelectedCourseId(numId);
+                    }
+                }}
+            />
 
             {selectedCourse && (
                 <CourseDetailModal

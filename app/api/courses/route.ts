@@ -1,10 +1,27 @@
 import { NextResponse } from "next/server";
 import { Pool } from "pg";
-import { normalizeCourseName } from "@/lib/normalize-course-name";
+import { normalizeCourseTitle } from "@/lib/courseTitle";
 
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
 });
+
+async function findDuplicateCourseByTitle(
+    db: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<{ id: string | number; title: string }> }> },
+    title: string
+) {
+    const normalizedTarget = normalizeCourseTitle(title);
+    if (!normalizedTarget) return null;
+
+    const { rows } = await db.query(
+        `SELECT id, title FROM "public"."Course" WHERE title IS NOT NULL`
+    );
+
+    return (
+        rows.find((row) => normalizeCourseTitle(row.title) === normalizedTarget) ??
+        null
+    );
+}
 
 export async function GET() {
     try {
@@ -65,21 +82,14 @@ export async function POST(req: Request) {
             );
         }
 
-        const normalizedTarget = normalizeCourseName(title);
-
-        const { rows: existingCourses } = await pool.query(
-            `SELECT id, title, teacher FROM "public"."Course"`
-        );
-
-        const duplicate = existingCourses.find(
-            (row) => normalizeCourseName(row.title) === normalizedTarget
-        );
+        const duplicate = await findDuplicateCourseByTitle(pool, title);
 
         if (duplicate) {
             return NextResponse.json(
                 {
-                    error:
-                        "同じ授業名の講義がすでに登録されているため投稿できません。",
+                    error: "DUPLICATE_COURSE_TITLE",
+                    message: "教員名が異なっていても、同じ授業名の投稿は登録できません。",
+                    existingCourseId: duplicate.id,
                     existingCourse: duplicate,
                 },
                 { status: 409 }
