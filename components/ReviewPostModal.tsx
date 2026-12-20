@@ -19,6 +19,7 @@ type EditTarget = {
 type Props = {
     courses: CourseSummary[];
     reviewsByCourse?: Record<number, ReviewItem[]>;
+    authEmail?: string | null;
     profileName: string;
     initialCourseId: number;
     lockedCourse: boolean;
@@ -154,6 +155,7 @@ function parseInitialComment(raw?: string) {
 export function ReviewPostModal({
     courses,
     reviewsByCourse = {},
+    authEmail = null,
     profileName,
     initialCourseId,
     lockedCourse,
@@ -314,6 +316,11 @@ export function ReviewPostModal({
             satisfactionRating,
             timeValueRating,
         });
+        const normalizedEmail = authEmail?.trim().toLowerCase() ?? "";
+        const cleanedComment = encodedComment.replace(/\[投稿者メール:[^\]]+\]\s*/g, "").trim();
+        const finalComment = normalizedEmail
+            ? `${cleanedComment}\n[投稿者メール:${normalizedEmail}]`
+            : cleanedComment;
 
         const fallbackRating = avg ?? editTarget?.rating ?? 3;
         const ratingInt = Math.max(1, Math.min(5, Math.round(fallbackRating)));
@@ -327,7 +334,7 @@ export function ReviewPostModal({
                 body: JSON.stringify({
                     ...(isEditing ? { reviewId: editingReviewId } : {}),
                     rating: ratingInt,
-                    comment: encodedComment,
+                    comment: finalComment,
                     authorKey,
                     authorName,
                 }),
