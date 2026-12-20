@@ -206,7 +206,7 @@ export function CourseDetailModal({
                     <div className="space-y-3 text-xs text-stone-600">
                         <div>
                             <div className="font-bold text-stone-500">授業：</div>
-                            <p className="mt-1 whitespace-pre-line leading-relaxed">{syllabus.overview}</p>
+                            <p className="mt-1 whitespace-pre-line leading-relaxed">{(syllabus.overview ?? "").replace(/^\s*\[科目区分\s*:[^\]]+\]\s*\r?\n?/gm, "").replace(/\[科目区分\s*:[^\]]+\]\s*/g, "").trim()}</p>
                         </div>
                         <div>
                             <div className="font-bold text-stone-500">成績評価方法および基準：</div>
@@ -217,9 +217,13 @@ export function CourseDetailModal({
                             <p className="mt-1 whitespace-pre-line leading-relaxed">{syllabus.textbook}</p>
                         </div>
                     </div>
-                    <a href={syllabus.url} target="_blank" rel="noopener noreferrer" className="inline-block text-xs font-bold text-slate-700 hover:underline">
-                        シラバスを開く
-                    </a>
+                    {syllabus.url ? (
+                        <a href={syllabus.url} target="_blank" rel="noopener noreferrer" className="inline-block text-xs font-bold text-slate-700 hover:underline">
+                            シラバスを開く
+                        </a>
+                    ) : (
+                        <span className="inline-block text-xs font-bold text-stone-400">シラバスURL未登録</span>
+                    )}
                 </div>
 
                 <div className="space-y-3">
