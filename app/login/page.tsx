@@ -7,8 +7,8 @@ import { BookOpen } from "lucide-react";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const supabaseKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
     "";
 
 const supabase =
@@ -30,6 +30,7 @@ export default function LoginPage() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    const [emailSent, setEmailSent] = useState(false);
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e: FormEvent) => {
@@ -68,7 +69,7 @@ export default function LoginPage() {
                     );
                     return;
                 }
-                router.push("/courses");
+                router.replace("/courses");
                 router.refresh();
                 return;
             }
@@ -97,11 +98,12 @@ export default function LoginPage() {
             }
 
             if (data.session) {
-                router.push("/courses");
+                router.replace("/courses");
                 router.refresh();
                 return;
             }
 
+            setEmailSent(true);
             setNotice(
                 "確認メールを送信しました。メール内のリンクを開いて登録を完了してからログインしてください。"
             );
@@ -141,6 +143,8 @@ export default function LoginPage() {
         setNotice("パスワード再設定メールを送信しました。");
     };
 
+    const hideSignupButton = mode === "signup" && emailSent;
+
     return (
         <div className="min-h-screen bg-[#F3F2EF] flex items-center justify-center p-6 text-stone-800">
             <form
@@ -163,10 +167,11 @@ export default function LoginPage() {
                             setMode("login");
                             setError(null);
                             setNotice(null);
+                            setEmailSent(false);
                         }}
                         className={`py-2 rounded-lg transition-colors ${mode === "login"
-                                ? "bg-white text-stone-900 font-bold shadow-xs"
-                                : "text-stone-600 hover:text-stone-900"
+                            ? "bg-white text-stone-900 font-bold shadow-xs"
+                            : "text-stone-600 hover:text-stone-900"
                             }`}
                     >
                         ログイン
@@ -177,10 +182,11 @@ export default function LoginPage() {
                             setMode("signup");
                             setError(null);
                             setNotice(null);
+                            setEmailSent(false);
                         }}
                         className={`py-2 rounded-lg transition-colors ${mode === "signup"
-                                ? "bg-white text-stone-900 font-bold shadow-xs"
-                                : "text-stone-600 hover:text-stone-900"
+                            ? "bg-white text-stone-900 font-bold shadow-xs"
+                            : "text-stone-600 hover:text-stone-900"
                             }`}
                     >
                         新規登録
@@ -191,7 +197,10 @@ export default function LoginPage() {
                     type="email"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                        setEmail(e.target.value);
+                        setEmailSent(false);
+                    }}
                     placeholder="大学メールアドレス（@〜.ac.jp）を入力してください"
                     className="w-full h-12 px-4 rounded-xl bg-white border border-stone-300/90 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-500"
                 />
@@ -201,7 +210,10 @@ export default function LoginPage() {
                         type="password"
                         required
                         value={password}
-                        onChange={(e) => setPassword(e.target.value)}
+                        onChange={(e) => {
+                            setPassword(e.target.value);
+                            setEmailSent(false);
+                        }}
                         placeholder={
                             mode === "signup"
                                 ? "パスワードを設定してください（6文字以上）"
@@ -233,19 +245,21 @@ export default function LoginPage() {
                     </p>
                 )}
 
-                <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full h-12 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-stone-50 text-base font-medium transition-colors"
-                >
-                    {loading
-                        ? mode === "login"
-                            ? "ログイン中..."
-                            : "送信中..."
-                        : mode === "login"
-                            ? "ログイン"
-                            : "確認メールを送信して登録"}
-                </button>
+                {!hideSignupButton && (
+                    <button
+                        type="submit"
+                        disabled={loading}
+                        className="w-full h-12 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-stone-50 text-base font-medium transition-colors"
+                    >
+                        {loading
+                            ? mode === "login"
+                                ? "ログイン中..."
+                                : "送信中..."
+                            : mode === "login"
+                                ? "ログイン"
+                                : "確認メールを送信して登録"}
+                    </button>
+                )}
             </form>
         </div>
     );

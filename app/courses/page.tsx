@@ -699,6 +699,53 @@ export default function CoursesPage() {
         `w-6 h-6 rounded-full border flex items-center justify-center ${active ? "border-stone-300 bg-[#FAF9F7]" : "border-stone-300/80"
         }`;
 
+    useEffect(() => {
+        if (!supabase) {
+            router.replace("/login");
+            return;
+        }
+        let active = true;
+
+        const syncSession = async () => {
+            const { data } = await supabase.auth.getSession();
+            if (!active) return;
+            const user = data.session?.user ?? null;
+            if (!user) {
+                router.replace("/login");
+                return;
+            }
+            setAuthEmail(user.email?.trim().toLowerCase() ?? null);
+            setAuthChecking(false);
+        };
+
+        syncSession();
+
+        const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+            if (!active) return;
+            const user = session?.user ?? null;
+            if (!user) {
+                setAuthChecking(true);
+                router.replace("/login");
+                return;
+            }
+            setAuthEmail(user.email?.trim().toLowerCase() ?? null);
+            setAuthChecking(false);
+        });
+
+        return () => {
+            active = false;
+            listener.subscription.unsubscribe();
+        };
+    }, [router]);
+
+    if (authChecking) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-[#F3F2EF] text-stone-600 text-sm">
+                認証を確認中...
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-[#F3F2EF] text-stone-800">
             <header className="sticky top-0 z-30 h-16 bg-[#FAF9F7]/95 backdrop-blur border-b border-stone-200/90">
