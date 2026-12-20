@@ -164,9 +164,7 @@ export const extractSyllabusSections = (course: CourseItem) => {
     const url =
         cleanText(s.url) ||
         cleanText(course.syllabusUrl) ||
-        `https://syllabus.itp.kindai.ac.jp/customer/Form/SY01010.aspx?q=${encodeURIComponent(
-            cleanText(course.title)
-        )}`;
+        "";
 
     return { overview, grading: gradingRaw, textbook, url };
 };
