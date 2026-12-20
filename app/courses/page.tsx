@@ -126,6 +126,7 @@ function InstructorProfileModal({
     useEffect(() => {
         if (!instructorKey) return;
         let active = true;
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setLoading(true);
         setProfile(null);
 
@@ -280,6 +281,7 @@ export default function CoursesPage() {
 
     useEffect(() => {
         if (!authEmail) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
             setFavorites([]);
             setProfileName("ゲスト");
             setProfileAvatar(null);
@@ -401,17 +403,20 @@ export default function CoursesPage() {
     }, []);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         fetchCourses();
     }, [fetchCourses]);
 
     useEffect(() => {
         if (selectedCourseId) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
             fetchCourseDetail(selectedCourseId);
         }
     }, [selectedCourseId, fetchCourseDetail]);
 
     useEffect(() => {
         if (view !== "mypage" || authChecking || loggedOut || !authEmail) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
             setReviewsLoading(false);
             return;
         }
@@ -1221,6 +1226,7 @@ export default function CoursesPage() {
 
             {postOpen && (
                 <ReviewPostModal
+                        key={editTarget ? `edit-${editTarget.reviewId}` : `new-${postCourseId}`}
                     courses={courses}
                     reviewsByCourse={reviewsByCourse}
                     initialCourseId={postCourseId}

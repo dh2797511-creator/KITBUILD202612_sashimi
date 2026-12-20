@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
     cleanText,
     CourseSummary,
@@ -186,24 +186,6 @@ export function ReviewPostModal({
     const [conflictReviewId, setConflictReviewId] = useState<number | null>(null);
 
     const isEditing = editingReviewId !== null;
-
-    useEffect(() => {
-        if (editTarget) {
-            setEditingReviewId(editTarget.reviewId);
-            setConflictReviewId(null);
-            const parsed = parseInitialComment(editTarget.comment);
-            setCourseYear(parsed.courseYear);
-            setRetake(parsed.retake);
-            setScoreRange(parsed.scoreRange);
-            setFormat(parsed.format);
-            setAssignmentCount(parsed.assignmentCount);
-            setExamCount(parsed.examCount);
-            setEasyRating(parsed.easyRating);
-            setSatisfactionRating(parsed.satisfactionRating);
-            setTimeValueRating(parsed.timeValueRating);
-            setComment(parsed.body);
-        }
-    }, [editTarget]);
 
     const runCourseSearch = () => {
         const q = courseQuery.normalize("NFKC").trim().toLowerCase();
