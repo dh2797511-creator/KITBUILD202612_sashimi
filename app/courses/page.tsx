@@ -43,9 +43,14 @@ type InstructorProfile = {
 };
 
 const AUTHOR_KEY_STORAGE = "kitbuild_author_key_v1";
-const FAVORITES_STORAGE = "kitbuild_favorites_v1";
-const PROFILE_NAME_STORAGE = "kitbuild_profile_name_v1";
-const PROFILE_AVATAR_STORAGE = "kitbuild_profile_avatar_v1";
+const getStorageKeys = (email: string | null) => {
+  const userScope = (email || "guest").trim().toLowerCase();
+  return {
+    favorites: `kitbuild_favorites_v1:${userScope}`,
+    profileName: `kitbuild_profile_name_v1:${userScope}`,
+    profileAvatar: `kitbuild_profile_avatar_v1:${userScope}`,
+  };
+};
 
 function extractAuthorKey(comment?: string | null): string | null {
     if (!comment) return null;
@@ -310,22 +315,28 @@ export default function CoursesPage() {
 
     useEffect(() => {
         setAuthorKey(getOrCreateAuthorKey());
+    }, []);
+
+    useEffect(() => {
+        const keys = getStorageKeys(authEmail);
         try {
-            const favRaw = window.localStorage.getItem(FAVORITES_STORAGE);
+            const favRaw = window.localStorage.getItem(keys.favorites);
             if (favRaw) {
                 const parsed = JSON.parse(favRaw);
                 if (Array.isArray(parsed)) {
                     setFavorites(parsed.map(Number).filter((n) => Number.isInteger(n) && n > 0));
                 }
+            } else {
+                setFavorites([]);
             }
-            const nameRaw = window.localStorage.getItem(PROFILE_NAME_STORAGE);
-            if (nameRaw && nameRaw.trim()) setProfileName(nameRaw.trim());
-            const avatarRaw = window.localStorage.getItem(PROFILE_AVATAR_STORAGE);
-            if (avatarRaw) setProfileAvatar(avatarRaw);
+            const nameRaw = window.localStorage.getItem(keys.profileName);
+            setProfileName(nameRaw && nameRaw.trim() ? nameRaw.trim() : "情報太郎");
+            const avatarRaw = window.localStorage.getItem(keys.profileAvatar);
+            setProfileAvatar(avatarRaw || null);
         } catch {
             // ignore storage errors
         }
-    }, []);
+    }, [authEmail]);
 
     const fetchCourseDetail = useCallback(async (courseId: number) => {
         try {
@@ -468,7 +479,7 @@ export default function CoursesPage() {
                 ? prev.filter((id) => id !== courseId)
                 : [...prev, courseId];
             try {
-                window.localStorage.setItem(FAVORITES_STORAGE, JSON.stringify(next));
+                window.localStorage.setItem(getStorageKeys(authEmail).favorites, JSON.stringify(next));
             } catch {
                 // ignore
             }
@@ -479,7 +490,7 @@ export default function CoursesPage() {
     const handleChangeProfileName = (name: string) => {
         setProfileName(name);
         try {
-            window.localStorage.setItem(PROFILE_NAME_STORAGE, name);
+            window.localStorage.setItem(getStorageKeys(authEmail).profileName, name);
         } catch {
             // ignore
         }
@@ -489,9 +500,9 @@ export default function CoursesPage() {
         setProfileAvatar(dataUrl);
         try {
             if (dataUrl) {
-                window.localStorage.setItem(PROFILE_AVATAR_STORAGE, dataUrl);
+                window.localStorage.setItem(getStorageKeys(authEmail).profileAvatar, dataUrl);
             } else {
-                window.localStorage.removeItem(PROFILE_AVATAR_STORAGE);
+                window.localStorage.removeItem(getStorageKeys(authEmail).profileAvatar);
             }
         } catch {
             // ignore
