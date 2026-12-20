@@ -1172,7 +1172,7 @@ export default function CoursesPage() {
                         onChangeProfileName={handleChangeProfileName}
                         profileAvatar={profileAvatar}
                         onChangeProfileAvatar={handleChangeProfileAvatar}
-                        loggedOut={loggedOut}
+                        loggedOut={loggedOut || !authEmail}
                         onToggleLogout={() => {
                             if (loggedOut) {
                                 router.replace("/login");
@@ -1180,9 +1180,9 @@ export default function CoursesPage() {
                             }
                             void handleLogout();
                         }}
-                        submittedReviews={loggedOut ? [] : submittedReviews}
-                        reviewsLoading={loggedOut ? false : reviewsLoading}
-                        authorKey={loggedOut ? null : authorKey}
+                        submittedReviews={loggedOut || !authEmail ? [] : submittedReviews}
+                        reviewsLoading={loggedOut || !authEmail ? false : reviewsLoading}
+                        authorKey={loggedOut || !authEmail ? null : authorKey}
                         onEditReview={(item) => {
                             setPostCourseId(item.courseId);
                             setPostLockedCourse(true);
@@ -1197,7 +1197,7 @@ export default function CoursesPage() {
                             await fetchCourseDetail(courseId);
                             await fetchCourses();
                         }}
-                        favoriteCourses={loggedOut ? [] : favoriteCourses}
+                        favoriteCourses={loggedOut || !authEmail ? [] : favoriteCourses}
                         onOpenCourse={(courseId) => setSelectedCourseId(courseId)}
                     />
                 )}
