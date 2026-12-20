@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { CourseDetailModal } from "@/components/CourseDetailModal";
 import { MyPageSection, type SubmittedReviewSummary } from "@/components/MyPageSection";
 import { ReviewPostModal } from "@/components/ReviewPostModal";
@@ -46,13 +46,6 @@ const AUTHOR_KEY_STORAGE = "kitbuild_author_key_v1";
 const FAVORITES_STORAGE = "kitbuild_favorites_v1";
 const PROFILE_NAME_STORAGE = "kitbuild_profile_name_v1";
 const PROFILE_AVATAR_STORAGE = "kitbuild_profile_avatar_v1";
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const supabase =
-    supabaseUrl && supabaseAnonKey
-        ? createClient(supabaseUrl, supabaseAnonKey)
-        : null;
 
 function extractAuthorKey(comment?: string | null): string | null {
     if (!comment) return null;
@@ -280,6 +273,7 @@ export default function CoursesPage() {
 
 
     useEffect(() => {
+        const supabase = getSupabaseBrowserClient();
         if (!supabase) {
             router.replace("/login");
             return;
@@ -700,6 +694,7 @@ export default function CoursesPage() {
         }`;
 
     useEffect(() => {
+        const supabase = getSupabaseBrowserClient();
         if (!supabase) {
             router.replace("/login");
             return;

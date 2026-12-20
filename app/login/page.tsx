@@ -2,19 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { BookOpen } from "lucide-react";
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const supabaseKey =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-    "";
-
-const supabase =
-    supabaseUrl && supabaseKey
-        ? createClient(supabaseUrl, supabaseKey)
-        : null;
 
 function isAcademicEmail(email: string): boolean {
     const normalized = email.trim().toLowerCase();
@@ -38,6 +27,7 @@ export default function LoginPage() {
         setError(null);
         setNotice(null);
 
+        const supabase = getSupabaseBrowserClient();
         if (!supabase) {
             setError("Supabase の環境変数が読み込めていません。");
             return;
@@ -74,23 +64,18 @@ export default function LoginPage() {
                     setError("サインイン応答は返りましたが、セッションがまだ保存されていません。");
                     return;
                 }
+                if (typeof window !== "undefined") {
+                    window.location.assign("/courses");
+                    return;
+                }
                 router.replace("/courses");
                 router.refresh();
-
                 return;
             }
-
-            const redirectTo =
-                typeof window !== "undefined"
-                    ? `${window.location.origin}/login`
-                    : undefined;
 
             const { data, error: signUpError } = await supabase.auth.signUp({
                 email: normalizedEmail,
                 password,
-                options: {
-                    emailRedirectTo: redirectTo,
-                },
             });
 
             if (signUpError) {
@@ -104,6 +89,10 @@ export default function LoginPage() {
             }
 
             if (data.session) {
+                if (typeof window !== "undefined") {
+                    window.location.assign("/courses");
+                    return;
+                }
                 router.replace("/courses");
                 router.refresh();
                 return;
@@ -122,6 +111,7 @@ export default function LoginPage() {
         setError(null);
         setNotice(null);
 
+        const supabase = getSupabaseBrowserClient();
         if (!supabase) {
             setError("Supabase の環境変数が読み込めていません。");
             return;
@@ -134,13 +124,7 @@ export default function LoginPage() {
         }
 
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-            normalizedEmail,
-            {
-                redirectTo:
-                    typeof window !== "undefined"
-                        ? `${window.location.origin}/login`
-                        : undefined,
-            }
+            normalizedEmail
         );
         if (resetError) {
             setError("再設定メールの送信に失敗しました。");
