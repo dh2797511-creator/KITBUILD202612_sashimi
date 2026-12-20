@@ -69,8 +69,14 @@ export default function LoginPage() {
                     );
                     return;
                 }
+                const { data: sessionData } = await supabase.auth.getSession();
+                if (!sessionData.session) {
+                    setError("サインイン応答は返りましたが、セッションがまだ保存されていません。");
+                    return;
+                }
                 router.replace("/courses");
                 router.refresh();
+
                 return;
             }
 
