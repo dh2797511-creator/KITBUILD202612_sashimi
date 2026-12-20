@@ -34,6 +34,7 @@ export async function GET() {
         c."scheduleText",
         c."syllabusSummary",
         c.textbook,
+        c."syllabusUrl",
         c."createdAt",
         c."updatedAt",
         COUNT(r.id)::int AS "reviewCount",
