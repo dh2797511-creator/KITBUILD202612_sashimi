@@ -318,6 +318,12 @@ export default function CoursesPage() {
     }, []);
 
     useEffect(() => {
+        if (!authEmail) {
+            setFavorites([]);
+            setProfileName("ゲスト");
+            setProfileAvatar(null);
+            return;
+        }
         const keys = getStorageKeys(authEmail);
         try {
             const favRaw = window.localStorage.getItem(keys.favorites);
@@ -1185,6 +1191,7 @@ export default function CoursesPage() {
 
                 {view === "mypage" && (
                     <MyPageSection
+                        userEmail={authEmail}
                         profileName={profileName}
                         onChangeProfileName={handleChangeProfileName}
                         profileAvatar={profileAvatar}

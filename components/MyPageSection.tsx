@@ -13,6 +13,7 @@ export type SubmittedReviewSummary = {
 };
 
 type Props = {
+    userEmail?: string | null;
     profileName: string;
     onChangeProfileName: (name: string) => void;
     profileAvatar: string | null;
@@ -29,6 +30,7 @@ type Props = {
 };
 
 export function MyPageSection({
+    userEmail = null,
     profileName,
     onChangeProfileName,
     profileAvatar,
@@ -56,6 +58,13 @@ export function MyPageSection({
     useEffect(() => {
         setDraftName(profileName);
     }, [profileName]);
+
+    useEffect(() => {
+        if (!loggedOut) return;
+        setEditingName(false);
+        setAvatarMenuOpen(false);
+        setSelectedReview(null);
+    }, [loggedOut]);
 
     useEffect(() => {
         if (!avatarMenuOpen) return;
@@ -247,7 +256,7 @@ export function MyPageSection({
                     </div>
                 )}
 
-                <p className="text-xs text-stone-400">student@example.ac.jp</p>
+                <p className="text-xs text-stone-400">{loggedOut ? "未ログイン" : userEmail || "メールアドレス未設定"}</p>
             </div>
 
             {/* 投稿した口コミ一覧（枠内スライド方式・コメント1行・開いて修正/削除） */}
