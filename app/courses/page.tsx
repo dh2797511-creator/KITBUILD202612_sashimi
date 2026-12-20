@@ -277,45 +277,6 @@ export default function CoursesPage() {
 
 
 
-    useEffect(() => {
-        const supabase = getSupabaseBrowserClient();
-        if (!supabase) {
-            router.replace("/login");
-            return;
-        }
-        let active = true;
-
-        supabase.auth.getUser().then(({ data }) => {
-            if (!active) return;
-            if (!data.user) {
-                router.replace("/login");
-                return;
-            }
-            setAuthEmail(data.user.email?.trim().toLowerCase() ?? null);
-            setAuthChecking(false);
-        });
-
-        const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-            if (!active) return;
-            if (!session?.user) {
-                router.replace("/login");
-                return;
-            }
-            setAuthEmail(session.user.email?.trim().toLowerCase() ?? null);
-            setAuthChecking(false);
-        });
-
-        return () => {
-            active = false;
-            listener.subscription.unsubscribe();
-        };
-    }, [router]);
-
-
-
-    useEffect(() => {
-        setAuthorKey(getOrCreateAuthorKey());
-    }, []);
 
     useEffect(() => {
         if (!authEmail) {
@@ -390,6 +351,21 @@ export default function CoursesPage() {
             setLoading(false);
         }
     }, []);
+
+    const handleLogout = useCallback(async () => {
+        const supabase = getSupabaseBrowserClient();
+        if (supabase) {
+            await supabase.auth.signOut();
+        }
+        setAuthEmail(null);
+        setFavorites([]);
+        setLikedReviews([]);
+        setProfileName("ゲスト");
+        setProfileAvatar(null);
+        setLoggedOut(true);
+        router.replace("/login");
+        router.refresh();
+    }, [router]);
 
     const resetToSearchTop = useCallback(() => {
         setView("search");
@@ -1197,10 +1173,16 @@ export default function CoursesPage() {
                         profileAvatar={profileAvatar}
                         onChangeProfileAvatar={handleChangeProfileAvatar}
                         loggedOut={loggedOut}
-                        onToggleLogout={() => setLoggedOut((v) => !v)}
-                        submittedReviews={submittedReviews}
-                        reviewsLoading={reviewsLoading}
-                        authorKey={authorKey}
+                        onToggleLogout={() => {
+                            if (loggedOut) {
+                                router.replace("/login");
+                                return;
+                            }
+                            void handleLogout();
+                        }}
+                        submittedReviews={loggedOut ? [] : submittedReviews}
+                        reviewsLoading={loggedOut ? false : reviewsLoading}
+                        authorKey={loggedOut ? null : authorKey}
                         onEditReview={(item) => {
                             setPostCourseId(item.courseId);
                             setPostLockedCourse(true);
@@ -1215,7 +1197,7 @@ export default function CoursesPage() {
                             await fetchCourseDetail(courseId);
                             await fetchCourses();
                         }}
-                        favoriteCourses={favoriteCourses}
+                        favoriteCourses={loggedOut ? [] : favoriteCourses}
                         onOpenCourse={(courseId) => setSelectedCourseId(courseId)}
                     />
                 )}
