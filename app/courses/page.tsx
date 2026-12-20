@@ -1227,6 +1227,7 @@ export default function CoursesPage() {
                         key={editTarget ? `edit-${editTarget.reviewId}` : `new-${postCourseId}`}
                     courses={courses}
                     reviewsByCourse={reviewsByCourse}
+                    authEmail={loggedOut ? null : authEmail}
                     initialCourseId={postCourseId}
                     lockedCourse={postLockedCourse}
                     editTarget={editTarget}
