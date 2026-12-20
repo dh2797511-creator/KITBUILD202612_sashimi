@@ -641,9 +641,8 @@ export default function CoursesPage() {
                 const parsedName = extractAuthorName(r.comment)?.trim() ?? "";
 
                 const matchesEmail = Boolean(parsedEmail && parsedEmail === normalizedAuthEmail);
-                const matchesLegacyKey = !parsedEmail && Boolean(authorKey && parsedKey === authorKey.trim());
 
-                if (matchesEmail || matchesLegacyKey) {
+                if (matchesEmail) {
                     items.push({
                         id: r.id,
                         courseId: c.id,
