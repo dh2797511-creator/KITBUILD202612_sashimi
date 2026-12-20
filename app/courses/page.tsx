@@ -233,6 +233,8 @@ function InstructorProfileModal({
 }
 
 export default function CoursesPage() {
+    const router = useRouter();
+    const [authChecking, setAuthChecking] = useState(true);
     const [courses, setCourses] = useState<CourseSummary[]>([]);
     const [reviewsByCourse, setReviewsByCourse] = useState<Record<number, ReviewItem[]>>({});
     const [fetchedDetailIds, setFetchedDetailIds] = useState<number[]>([]);
@@ -275,25 +277,42 @@ export default function CoursesPage() {
     const [profileAvatar, setProfileAvatar] = useState<string | null>(null);
     const [loggedOut, setLoggedOut] = useState(false);
 
+
+
     useEffect(() => {
-        if (!supabase) return;
+        if (!supabase) {
+            router.replace("/login");
+            return;
+        }
         let active = true;
 
         supabase.auth.getUser().then(({ data }) => {
             if (!active) return;
-            setAuthEmail(data.user?.email?.trim().toLowerCase() ?? null);
+            if (!data.user) {
+                router.replace("/login");
+                return;
+            }
+            setAuthEmail(data.user.email?.trim().toLowerCase() ?? null);
+            setAuthChecking(false);
         });
 
         const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
             if (!active) return;
-            setAuthEmail(session?.user?.email?.trim().toLowerCase() ?? null);
+            if (!session?.user) {
+                router.replace("/login");
+                return;
+            }
+            setAuthEmail(session.user.email?.trim().toLowerCase() ?? null);
+            setAuthChecking(false);
         });
 
         return () => {
             active = false;
             listener.subscription.unsubscribe();
         };
-    }, []);
+    }, [router]);
+
+
 
     useEffect(() => {
         setAuthorKey(getOrCreateAuthorKey());
