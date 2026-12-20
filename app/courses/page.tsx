@@ -320,11 +320,11 @@ export default function CoursesPage() {
                     prev.map((c) =>
                         c.id === courseId
                             ? {
-                                ...c,
-                                ...course,
-                                reviewCount: course.reviewCount ?? reviews.length,
-                                avgRating: course.avgRating ?? null,
-                            }
+                                  ...c,
+                                  ...course,
+                                  reviewCount: course.reviewCount ?? reviews.length,
+                                  avgRating: course.avgRating ?? c.avgRating ?? null,
+                              }
                             : c
                     )
                 );
@@ -411,29 +411,27 @@ export default function CoursesPage() {
     }, [selectedCourseId, fetchCourseDetail]);
 
     useEffect(() => {
-        if (view !== "mypage") {
-            setReviewsLoading(false);
-            return;
-        }
-        if (loading || courses.length === 0) return;
-
-        const fetchedSet = new Set(fetchedDetailIds);
-        const targets = courses.filter(
-            (c) => !fetchedSet.has(c.id) && (c.reviewCount ?? 0) > 0
-        );
-        if (targets.length === 0) {
+        if (view !== "mypage" || authChecking || loggedOut || !authEmail) {
             setReviewsLoading(false);
             return;
         }
 
         let cancelled = false;
         setReviewsLoading(true);
+
         (async () => {
             try {
-                for (const c of targets) {
-                    if (cancelled) return;
-                    await fetchCourseDetail(c.id);
-                }
+                const listRes = await fetch("/api/courses", { cache: "no-store" });
+                if (!listRes.ok) return;
+                const listData = await listRes.json();
+                const latestCourses: CourseSummary[] = Array.isArray(listData.courses)
+                    ? listData.courses
+                    : [];
+                if (cancelled) return;
+                setCourses(latestCourses);
+
+                const targets = latestCourses.filter((c) => (c.reviewCount ?? 0) > 0);
+                await Promise.all(targets.map((c) => fetchCourseDetail(c.id)));
             } finally {
                 if (!cancelled) setReviewsLoading(false);
             }
@@ -442,7 +440,7 @@ export default function CoursesPage() {
         return () => {
             cancelled = true;
         };
-    }, [view, loading, courses, fetchedDetailIds, fetchCourseDetail]);
+    }, [view, authChecking, loggedOut, authEmail, fetchCourseDetail]);
 
     const handleExecuteSearch = () => {
         setAppliedQuery(query);
@@ -603,21 +601,6 @@ export default function CoursesPage() {
         sortMode,
     ]);
 
-    useEffect(() => {
-        setPage(1);
-    }, [
-        appliedQuery,
-        filterMode,
-        filterSemester,
-        filterGrade,
-        filterGroup,
-        filterCredits,
-        filterTeacher,
-        minRating,
-        sortMode,
-        view,
-    ]);
-
     const totalPages = Math.max(1, Math.ceil(filteredCourses.length / pageSize));
     const pagedCourses = useMemo(() => {
         const start = (page - 1) * pageSize;
@@ -653,12 +636,8 @@ export default function CoursesPage() {
                 const parsedName = extractAuthorName(r.comment)?.trim() ?? "";
 
                 const matchesEmail = parsedEmail === normalizedAuthEmail;
-                const matchesKey =
-                    !parsedEmail && Boolean(authorKey && parsedKey === authorKey.trim());
-                const matchesName =
-                    !parsedEmail &&
-                    !parsedKey &&
-                    Boolean(profileName && parsedName === profileName.trim());
+                const matchesKey = Boolean(authorKey && parsedKey === authorKey.trim());
+                const matchesName = Boolean(profileName && parsedName === profileName.trim());
 
                 if (matchesEmail || matchesKey || matchesName) {
                     items.push({
@@ -1171,6 +1150,7 @@ export default function CoursesPage() {
 
                 {view === "mypage" && (
                     <MyPageSection
+                        key={`${loggedOut ? "out" : "in"}:${authEmail ?? "guest"}:${profileName}`}
                         userEmail={authEmail}
                         profileName={profileName}
                         onChangeProfileName={handleChangeProfileName}
@@ -1198,6 +1178,7 @@ export default function CoursesPage() {
                             setPostOpen(true);
                         }}
                         onReviewDeleted={async (courseId) => {
+                            setFetchedDetailIds((prev) => prev.filter((id) => id !== courseId));
                             await fetchCourseDetail(courseId);
                             await fetchCourses();
                         }}

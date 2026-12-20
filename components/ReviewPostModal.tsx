@@ -188,12 +188,6 @@ export function ReviewPostModal({
     const isEditing = editingReviewId !== null;
 
     useEffect(() => {
-        if (initialCourseId) {
-            setSelectedCourseId(initialCourseId);
-        }
-    }, [initialCourseId]);
-
-    useEffect(() => {
         if (editTarget) {
             setEditingReviewId(editTarget.reviewId);
             setConflictReviewId(null);

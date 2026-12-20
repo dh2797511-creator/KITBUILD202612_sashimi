@@ -56,17 +56,6 @@ export function MyPageSection({
     const favoritesSectionRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
-        setDraftName(profileName);
-    }, [profileName]);
-
-    useEffect(() => {
-        if (!loggedOut) return;
-        setEditingName(false);
-        setAvatarMenuOpen(false);
-        setSelectedReview(null);
-    }, [loggedOut]);
-
-    useEffect(() => {
         if (!avatarMenuOpen) return;
         const onDocClick = (e: MouseEvent) => {
             if (avatarAreaRef.current && !avatarAreaRef.current.contains(e.target as Node)) {
