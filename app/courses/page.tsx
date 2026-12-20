@@ -641,20 +641,24 @@ export default function CoursesPage() {
     }, [courses, favorites]);
 
     const submittedReviews = useMemo<SubmittedReviewSummary[]>(() => {
+        const normalizedAuthEmail = authEmail?.trim().toLowerCase() ?? "";
+        if (!normalizedAuthEmail) return [];
+
         const items: SubmittedReviewSummary[] = [];
         for (const c of courses) {
             const revs = reviewsByCourse[c.id] ?? [];
             for (const r of revs) {
-                const parsedEmail = extractAuthorEmail(r.comment);
-                const parsedKey = extractAuthorKey(r.comment);
-                const parsedName = extractAuthorName(r.comment);
+                const parsedEmail = extractAuthorEmail(r.comment)?.trim().toLowerCase() ?? "";
+                const parsedKey = extractAuthorKey(r.comment)?.trim() ?? "";
+                const parsedName = extractAuthorName(r.comment)?.trim() ?? "";
 
-                const matchesEmail = Boolean(authEmail && parsedEmail === authEmail);
-                const matchesKey = !parsedEmail && Boolean(authorKey && parsedKey === authorKey);
+                const matchesEmail = parsedEmail === normalizedAuthEmail;
+                const matchesKey =
+                    !parsedEmail && Boolean(authorKey && parsedKey === authorKey.trim());
                 const matchesName =
                     !parsedEmail &&
                     !parsedKey &&
-                    Boolean(profileName && parsedName === profileName);
+                    Boolean(profileName && parsedName === profileName.trim());
 
                 if (matchesEmail || matchesKey || matchesName) {
                     items.push({
