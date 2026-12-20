@@ -640,11 +640,10 @@ export default function CoursesPage() {
                 const parsedKey = extractAuthorKey(r.comment)?.trim() ?? "";
                 const parsedName = extractAuthorName(r.comment)?.trim() ?? "";
 
-                const matchesEmail = parsedEmail === normalizedAuthEmail;
-                const matchesKey = Boolean(authorKey && parsedKey === authorKey.trim());
-                const matchesName = Boolean(profileName && parsedName === profileName.trim());
+                const matchesEmail = Boolean(parsedEmail && parsedEmail === normalizedAuthEmail);
+                const matchesLegacyKey = !parsedEmail && Boolean(authorKey && parsedKey === authorKey.trim());
 
-                if (matchesEmail || matchesKey || matchesName) {
+                if (matchesEmail || matchesLegacyKey) {
                     items.push({
                         id: r.id,
                         courseId: c.id,
