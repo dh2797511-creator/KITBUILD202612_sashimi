@@ -741,6 +741,16 @@ export default function CoursesPage() {
             // ignore storage errors
         }
 
+        try {
+            if (authorKey?.trim()) linkedKeys.add(authorKey.trim());
+            const globalKey = window.localStorage.getItem(AUTHOR_KEY_STORAGE)?.trim();
+            if (globalKey) linkedKeys.add(globalKey);
+            const scopedKey = window.localStorage.getItem(getStorageKeys(normalizedAuthEmail).authorKey)?.trim();
+            if (scopedKey) linkedKeys.add(scopedKey);
+        } catch {
+            // ignore storage errors
+        }
+
         // 1パス目: 同一メールの過去タグから authorKey を先に収集
         for (const c of courses) {
             const revs = reviewsByCourse[c.id] ?? [];
