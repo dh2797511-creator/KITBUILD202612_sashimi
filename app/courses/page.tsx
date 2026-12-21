@@ -718,22 +718,42 @@ export default function CoursesPage() {
             // ignore storage errors
         }
 
-        const items: SubmittedReviewSummary[] = [];
+        // 現在の authorKey もメール別リンクへ保存（再読込・別画面対策）
+        try {
+            if (authorKey?.trim()) {
+                const keys = getStorageKeys(normalizedAuthEmail);
+                window.localStorage.setItem(keys.authorKey, authorKey.trim());
+                const prevList = JSON.parse(window.localStorage.getItem(keys.linkedAuthorKeys) || "[]");
+                const nextList = Array.from(new Set([...(Array.isArray(prevList) ? prevList : []), authorKey.trim()]));
+                window.localStorage.setItem(keys.linkedAuthorKeys, JSON.stringify(nextList));
+            }
+        } catch {
+            // ignore storage errors
+        }
+
+        // 1パス目: 同一メールの過去タグから authorKey を先に収集
         for (const c of courses) {
             const revs = reviewsByCourse[c.id] ?? [];
             for (const r of revs) {
                 const rawComment = r.comment ?? "";
                 const parsedEmail = extractAuthorEmail(rawComment)?.trim().toLowerCase() ?? "";
                 const parsedKey = extractAuthorKey(rawComment)?.trim() ?? "";
-                const cleanedComment = rawComment.replace(/\n?\[投稿者メール:[^\]]+\]\s*/g, "").trim();
-
                 if (parsedEmail && parsedEmail === normalizedAuthEmail && parsedKey) {
                     linkedKeys.add(parsedKey);
                 }
+            }
+        }
 
-                const matchesLinkedKey = Boolean(parsedKey && linkedKeys.has(parsedKey));
+        // 2パス目: リンク済み authorKey で抽出（メールタグは除去）
+        const items: SubmittedReviewSummary[] = [];
+        for (const c of courses) {
+            const revs = reviewsByCourse[c.id] ?? [];
+            for (const r of revs) {
+                const rawComment = r.comment ?? "";
+                const parsedKey = extractAuthorKey(rawComment)?.trim() ?? "";
+                const cleanedComment = rawComment.replace(/\n?\[投稿者メール:[^\]]+\]\s*/g, "").trim();
 
-                if (matchesLinkedKey) {
+                if (parsedKey && linkedKeys.has(parsedKey)) {
                     items.push({
                         id: r.id,
                         courseId: c.id,
