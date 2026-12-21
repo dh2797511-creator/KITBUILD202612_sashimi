@@ -5,6 +5,7 @@ export type ReviewItem = {
     comment: string | null;
     createdAt: string;
     updatedAt?: string;
+    helpfulCount?: number;
 };
 
 export type SyllabusPayload = {
