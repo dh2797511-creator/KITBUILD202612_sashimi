@@ -785,8 +785,8 @@ export default function CoursesPage() {
     useEffect(() => {
         if (view !== "mypage" || loggedOut || !authEmail) return;
         const targets = courses
-            .filter((c) => (c.reviewCount ?? 0) > 0 && !reviewsByCourse[c.id])
-            .slice(0, 20);
+            .filter((c) => !reviewsByCourse[c.id])
+            .slice(0, 100);
         if (targets.length === 0) return;
         let cancelled = false;
         (async () => {
@@ -1382,6 +1382,24 @@ export default function CoursesPage() {
                     onSubmitted={async (courseId: number) => {
                         setPostOpen(false);
                         setEditTarget(null);
+                        try {
+                            const emailKey = authEmail?.trim().toLowerCase();
+                            const currentKey = window.localStorage.getItem(AUTHOR_KEY_STORAGE)?.trim();
+                            if (emailKey && currentKey) {
+                                const keys = getStorageKeys(emailKey);
+                                window.localStorage.setItem(keys.authorKey, currentKey);
+                                const rawList = window.localStorage.getItem(keys.linkedAuthorKeys);
+                                const parsed = rawList ? JSON.parse(rawList) : [];
+                                const list = Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
+                                if (!list.includes(currentKey)) {
+                                    list.push(currentKey);
+                                    window.localStorage.setItem(keys.linkedAuthorKeys, JSON.stringify(list));
+                                }
+                                setAuthorKey(currentKey);
+                            }
+                        } catch {
+                            // ignore storage errors
+                        }
                         await fetchCourseDetail(courseId);
                         await fetchCourses();
                     }}
