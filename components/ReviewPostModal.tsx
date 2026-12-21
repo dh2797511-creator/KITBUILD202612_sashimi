@@ -292,11 +292,8 @@ export function ReviewPostModal({
             satisfactionRating,
             timeValueRating,
         });
-        const normalizedEmail = authEmail?.trim().toLowerCase() ?? "";
-        const cleanedComment = encodedComment.replace(/\[投稿者メール:[^\]]+\]\s*/g, "").trim();
-        const finalComment = normalizedEmail
-            ? `${cleanedComment}\n[投稿者メール:${normalizedEmail}]`
-            : cleanedComment;
+        const cleanedComment = encodedComment.replace(/\n?\[投稿者メール:[^\]]+\]\s*/g, "").trim();
+        const finalComment = cleanedComment;
 
         const fallbackRating = avg ?? editTarget?.rating ?? 3;
         const ratingInt = Math.max(1, Math.min(5, Math.round(fallbackRating)));

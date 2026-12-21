@@ -49,6 +49,8 @@ const getStorageKeys = (email: string | null) => {
     favorites: `kitbuild_favorites_v1:${userScope}`,
     profileName: `kitbuild_profile_name_v1:${userScope}`,
     profileAvatar: `kitbuild_profile_avatar_v1:${userScope}`,
+    authorKey: `kitbuild_author_key_v1:${userScope}`,
+    linkedAuthorKeys: `kitbuild_linked_author_keys_v1:${userScope}`,
   };
 };
 
@@ -632,23 +634,47 @@ export default function CoursesPage() {
         const normalizedAuthEmail = authEmail?.trim().toLowerCase() ?? "";
         if (!normalizedAuthEmail) return [];
 
+        const linkedKeys = new Set<string>();
+        if (authorKey?.trim()) linkedKeys.add(authorKey.trim());
+        try {
+            const keys = getStorageKeys(normalizedAuthEmail);
+            const savedKey = window.localStorage.getItem(keys.authorKey)?.trim();
+            if (savedKey) linkedKeys.add(savedKey);
+            const rawList = window.localStorage.getItem(keys.linkedAuthorKeys);
+            if (rawList) {
+                const parsed = JSON.parse(rawList);
+                if (Array.isArray(parsed)) {
+                    for (const k of parsed) {
+                        if (typeof k === "string" && k.trim()) linkedKeys.add(k.trim());
+                    }
+                }
+            }
+        } catch {
+            // ignore storage errors
+        }
+
         const items: SubmittedReviewSummary[] = [];
         for (const c of courses) {
             const revs = reviewsByCourse[c.id] ?? [];
             for (const r of revs) {
-                const parsedEmail = extractAuthorEmail(r.comment)?.trim().toLowerCase() ?? "";
-                const parsedKey = extractAuthorKey(r.comment)?.trim() ?? "";
-                const parsedName = extractAuthorName(r.comment)?.trim() ?? "";
+                const rawComment = r.comment ?? "";
+                const parsedEmail = extractAuthorEmail(rawComment)?.trim().toLowerCase() ?? "";
+                const parsedKey = extractAuthorKey(rawComment)?.trim() ?? "";
+                const cleanedComment = rawComment.replace(/\n?\[投稿者メール:[^\]]+\]\s*/g, "").trim();
 
-                const matchesEmail = Boolean(parsedEmail && parsedEmail === normalizedAuthEmail);
+                if (parsedEmail && parsedEmail === normalizedAuthEmail && parsedKey) {
+                    linkedKeys.add(parsedKey);
+                }
 
-                if (matchesEmail) {
+                const matchesLinkedKey = Boolean(parsedKey && linkedKeys.has(parsedKey));
+
+                if (matchesLinkedKey) {
                     items.push({
                         id: r.id,
                         courseId: c.id,
                         courseTitle: cleanText(c.title),
                         rating: r.rating,
-                        comment: r.comment ?? "",
+                        comment: cleanedComment,
                         createdAt: r.createdAt,
                     });
                 }
