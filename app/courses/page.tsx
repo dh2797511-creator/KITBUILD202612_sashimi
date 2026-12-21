@@ -311,14 +311,24 @@ export default function CoursesPage() {
 
     const fetchCourseDetail = useCallback(async (courseId: number) => {
         try {
-            const res = await fetch(`/api/courses/${courseId}`, { cache: "no-store" });
+            const voterKey = (authEmail?.trim().toLowerCase() || authorKey.trim());
+            const url = voterKey
+                ? `/api/courses/${courseId}?voterKey=${encodeURIComponent(voterKey)}`
+                : `/api/courses/${courseId}`;
+            const res = await fetch(url, { cache: "no-store" });
             if (!res.ok) return;
             const data = await res.json();
             const course: CourseSummary | undefined = data.course;
             const reviews: ReviewItem[] = Array.isArray(data.reviews) ? data.reviews : [];
+            const likedIds: number[] = Array.isArray(data.likedReviewIds)
+                ? data.likedReviewIds.map((n: unknown) => Number(n)).filter((n: number) => Number.isFinite(n))
+                : [];
 
             setFetchedDetailIds((prev) => (prev.includes(courseId) ? prev : [...prev, courseId]));
             setReviewsByCourse((prev) => ({ ...prev, [courseId]: reviews }));
+            if (likedIds.length > 0) {
+                setLikedReviews((prev) => Array.from(new Set([...prev, ...likedIds])));
+            }
             if (course) {
                 setCourses((prev) =>
                     prev.map((c) =>

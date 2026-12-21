@@ -44,19 +44,63 @@ export async function GET(
             return NextResponse.json({ error: "講義が見つかりません" }, { status: 404 });
         }
 
-        const reviewsRes = await pool.query(
-            `
-            SELECT id, "courseId", rating, comment, "createdAt", "updatedAt"
-            FROM "public"."Review"
-            WHERE "courseId" = $1
-            ORDER BY id DESC
-            `,
-            [courseId]
-        );
+        const voterKey = (req.nextUrl.searchParams.get("voterKey") ?? "").trim().slice(0, 200);
+        let reviews = [];
+        let likedReviewIds: number[] = [];
+
+        try {
+            const reviewsRes = await pool.query(
+                `
+                SELECT
+                    r.id,
+                    r."courseId",
+                    r.rating,
+                    r.comment,
+                    r."createdAt",
+                    r."updatedAt",
+                    COALESCE(h.cnt, 0)::int AS "helpfulCount"
+                FROM "public"."Review" r
+                LEFT JOIN (
+                    SELECT review_id, COUNT(*)::int AS cnt
+                    FROM "public"."ReviewHelpful"
+                    GROUP BY review_id
+                ) h ON h.review_id = r.id
+                WHERE r."courseId" = $1
+                ORDER BY r.id DESC
+                `,
+                [courseId]
+            );
+            reviews = reviewsRes.rows;
+
+            if (voterKey && reviews.length > 0) {
+                const reviewIds = reviews.map((r: { id: number }) => r.id);
+                const likedRes = await pool.query(
+                    `
+                    SELECT review_id
+                    FROM "public"."ReviewHelpful"
+                    WHERE voter_key = $1 AND review_id = ANY($2::int[])
+                    `,
+                    [voterKey, reviewIds]
+                );
+                likedReviewIds = likedRes.rows.map((row: { review_id: number }) => Number(row.review_id));
+            }
+        } catch {
+            const fallbackRes = await pool.query(
+                `
+                SELECT id, "courseId", rating, comment, "createdAt", "updatedAt"
+                FROM "public"."Review"
+                WHERE "courseId" = $1
+                ORDER BY id DESC
+                `,
+                [courseId]
+            );
+            reviews = fallbackRes.rows.map((r) => ({ ...r, helpfulCount: 0 }));
+        }
 
         return NextResponse.json({
             course,
-            reviews: reviewsRes.rows,
+            reviews,
+            likedReviewIds,
         });
     } catch (error) {
         console.error("GET /api/courses/[id] error:", error);
