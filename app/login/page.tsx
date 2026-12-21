@@ -73,9 +73,15 @@ export default function LoginPage() {
                 return;
             }
 
+            const redirectTo =
+                typeof window !== "undefined"
+                    ? `${window.location.origin}/login`
+                    : undefined;
+
             const { data, error: signUpError } = await supabase.auth.signUp({
                 email: normalizedEmail,
                 password,
+                options: redirectTo ? { emailRedirectTo: redirectTo } : undefined,
             });
 
             if (signUpError) {
