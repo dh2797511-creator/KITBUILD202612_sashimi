@@ -790,19 +790,17 @@ export default function CoursesPage() {
                 const parsedKey = extractAuthorKey(rawComment)?.trim() ?? "";
                 const cleanedComment = rawComment.replace(/\n?\[投稿者メール:[^\]]+\]\s*/g, "").trim();
 
-                const hasForeignEmail = Boolean(parsedEmail && parsedEmail !== normalizedAuthEmail);
-                const hasForeignKey = Boolean(parsedKey && !linkedKeys.has(parsedKey));
+                // 別メアドのタグが付いている投稿は常に除外
+                if (parsedEmail && parsedEmail !== normalizedAuthEmail) {
+                    continue;
+                }
 
+                const matchesEmail = parsedEmail === normalizedAuthEmail;
                 const matchesLinkedKey = Boolean(parsedKey && linkedKeys.has(parsedKey));
-                const matchesEmail = Boolean(parsedEmail && parsedEmail === normalizedAuthEmail);
-                const matchesSavedId =
-                    !hasForeignEmail &&
-                    !hasForeignKey &&
-                    !parsedKey &&
-                    !parsedEmail &&
-                    savedReviewIds.has(r.id);
+                // タグ無し過去投稿の救済（このメールで控えたIDのみ。不要なら false にする）
+                const matchesSavedId = !parsedEmail && !parsedKey && savedReviewIds.has(r.id);
 
-                if (!hasForeignEmail && (matchesLinkedKey || matchesEmail || matchesSavedId)) {
+                if (matchesEmail || matchesLinkedKey || matchesSavedId) {
                     items.push({
                         id: r.id,
                         courseId: c.id,

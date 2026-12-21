@@ -5,6 +5,30 @@ const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
 });
 
+
+const AUTHOR_KEY_RE = /\[投稿者キー:([^\]]+)\]/;
+const AUTHOR_NAME_RE = /\[投稿者:([^\]]+)\]/;
+
+function applyProfileNamesToReviews<T extends { comment?: string | null }>(
+    reviews: T[],
+    profileMap: Map<string, string>
+): T[] {
+    if (profileMap.size === 0 || reviews.length === 0) return reviews;
+    return reviews.map((r) => {
+        const comment = typeof r.comment === "string" ? r.comment : "";
+        const keyMatch = comment.match(AUTHOR_KEY_RE);
+        const authorKey = keyMatch?.[1]?.trim() ?? "";
+        if (!authorKey) return r;
+        const latestName = profileMap.get(authorKey);
+        if (!latestName) return r;
+
+        const nextComment = AUTHOR_NAME_RE.test(comment)
+            ? comment.replace(AUTHOR_NAME_RE, `[投稿者:${latestName}]`)
+            : `[投稿者:${latestName}] ${comment}`;
+        return { ...r, comment: nextComment };
+    });
+}
+
 export async function GET(
     _req: NextRequest,
     context: { params: Promise<{ id: string }> }
@@ -97,9 +121,43 @@ export async function GET(
             reviews = fallbackRes.rows.map((r) => ({ ...r, helpfulCount: 0 }));
         }
 
+        const profileMap = new Map<string, string>();
+        try {
+            const keys = Array.from(
+                new Set(
+                    reviews
+                        .map((r: { comment?: string | null }) =>
+                            typeof r.comment === "string"
+                                ? r.comment.match(AUTHOR_KEY_RE)?.[1]?.trim() ?? ""
+                                : ""
+                        )
+                        .filter(Boolean)
+                )
+            );
+            if (keys.length > 0) {
+                const profRes = await pool.query(
+                    `
+                    SELECT "authorKey", "displayName"
+                    FROM "public"."AuthorProfile"
+                    WHERE "authorKey" = ANY($1::text[])
+                    `,
+                    [keys]
+                );
+                for (const row of profRes.rows) {
+                    if (typeof row.authorKey === "string" && typeof row.displayName === "string") {
+                        profileMap.set(row.authorKey, row.displayName);
+                    }
+                }
+            }
+        } catch {
+            // AuthorProfile 未作成時などは既存 comment のまま返す
+        }
+
+        const resolvedReviews = applyProfileNamesToReviews(reviews, profileMap);
+
         return NextResponse.json({
             course,
-            reviews,
+            reviews: resolvedReviews,
             likedReviewIds,
         });
     } catch (error) {
