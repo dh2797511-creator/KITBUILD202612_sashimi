@@ -790,12 +790,19 @@ export default function CoursesPage() {
                 const parsedKey = extractAuthorKey(rawComment)?.trim() ?? "";
                 const cleanedComment = rawComment.replace(/\n?\[投稿者メール:[^\]]+\]\s*/g, "").trim();
 
+                const hasForeignEmail = Boolean(parsedEmail && parsedEmail !== normalizedAuthEmail);
+                const hasForeignKey = Boolean(parsedKey && !linkedKeys.has(parsedKey));
+
                 const matchesLinkedKey = Boolean(parsedKey && linkedKeys.has(parsedKey));
                 const matchesEmail = Boolean(parsedEmail && parsedEmail === normalizedAuthEmail);
-                const matchesSavedId = savedReviewIds.has(r.id);
+                const matchesSavedId =
+                    !hasForeignEmail &&
+                    !hasForeignKey &&
+                    !parsedKey &&
+                    !parsedEmail &&
+                    savedReviewIds.has(r.id);
 
-                const matchesRawKey = Boolean(authorKey && rawComment.includes(`[投稿者キー:${authorKey}]`) || rawComment.includes(authorKey));
-                if (matchesLinkedKey || matchesEmail || matchesSavedId || matchesRawKey) {
+                if (!hasForeignEmail && (matchesLinkedKey || matchesEmail || matchesSavedId)) {
                     items.push({
                         id: r.id,
                         courseId: c.id,
