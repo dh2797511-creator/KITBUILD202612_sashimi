@@ -792,9 +792,10 @@ export default function CoursesPage() {
 
                 const matchesLinkedKey = Boolean(parsedKey && linkedKeys.has(parsedKey));
                 const matchesEmail = Boolean(parsedEmail && parsedEmail === normalizedAuthEmail);
-                const matchesSavedId = !parsedKey && !parsedEmail && savedReviewIds.has(r.id);
+                const matchesSavedId = savedReviewIds.has(r.id);
 
-                if (matchesLinkedKey || matchesEmail || matchesSavedId) {
+                const matchesRawKey = Boolean(authorKey && rawComment.includes(`[投稿者キー:${authorKey}]`) || rawComment.includes(authorKey));
+                if (matchesLinkedKey || matchesEmail || matchesSavedId || matchesRawKey) {
                     items.push({
                         id: r.id,
                         courseId: c.id,
