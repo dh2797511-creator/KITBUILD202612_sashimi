@@ -44,7 +44,7 @@ export async function GET(
             return NextResponse.json({ error: "講義が見つかりません" }, { status: 404 });
         }
 
-        const voterKey = (req.nextUrl.searchParams.get("voterKey") ?? "").trim().slice(0, 200);
+        const voterKey = (_req.nextUrl.searchParams.get("voterKey") ?? "").trim().slice(0, 200);
         let reviews = [];
         let likedReviewIds: number[] = [];
 
