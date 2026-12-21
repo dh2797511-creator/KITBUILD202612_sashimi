@@ -330,7 +330,7 @@ export function CourseDetailModal({
                                                 <svg viewBox="0 0 24 24" className="w-4 h-4 fill-white stroke-stone-500" strokeWidth="1.6">
                                                     <path d="M7 11v10H4a1 1 0 01-1-1v-8a1 1 0 011-1h3zm2 10h8.28a2 2 0 001.97-1.66l1.2-7A2 2 0 0018.48 10H14V6.5A2.5 2.5 0 0011.5 4L9 11v10z" />
                                                 </svg>
-                                                <span>参考になった ({liked ? 1 : 0})</span>
+                                                <span>参考になった ({typeof r.helpfulCount === "number" ? r.helpfulCount : (liked ? 1 : 0)})</span>
                                             </button>
                                             <span>{parsed.courseYear || new Date(r.createdAt).toLocaleDateString("ja-JP")}</span>
                                         </div>
