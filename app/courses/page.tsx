@@ -778,6 +778,24 @@ export default function CoursesPage() {
         return items.sort((a, b) => b.id - a.id);
     }, [courses, reviewsByCourse, authEmail, authorKey, profileName]);
 
+    useEffect(() => {
+        if (view !== "mypage" || loggedOut || !authEmail) return;
+        const targets = courses
+            .filter((c) => (c.reviewCount ?? 0) > 0 && !reviewsByCourse[c.id])
+            .slice(0, 20);
+        if (targets.length === 0) return;
+        let cancelled = false;
+        (async () => {
+            for (const c of targets) {
+                if (cancelled) return;
+                await fetchCourseDetail(c.id);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [view, loggedOut, authEmail, courses, reviewsByCourse, fetchCourseDetail]);
+
     const selectedCourse = useMemo(
         () => courses.find((c) => c.id === selectedCourseId) ?? null,
         [courses, selectedCourseId]
