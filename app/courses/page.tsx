@@ -1381,6 +1381,19 @@ export default function CoursesPage() {
                     loading={loading}
                     isFavorite={favorites.includes(selectedCourse.id)}
                     likedReviews={likedReviews}
+                    profileName={loggedOut || !authEmail ? undefined : profileName}
+                    currentAuthorKey={loggedOut || !authEmail ? null : authorKey}
+                    linkedAuthorKeys={(() => {
+                        if (loggedOut || !authEmail) return [];
+                        try {
+                            const keys = getStorageKeys(authEmail.trim().toLowerCase());
+                            const raw = window.localStorage.getItem(keys.linkedAuthorKeys);
+                            const parsed = raw ? JSON.parse(raw) : [];
+                            return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
+                        } catch {
+                            return [];
+                        }
+                    })()}
                     onToggleFavorite={(id) => toggleFavorite(id)}
                     onToggleLikeReview={(id) => toggleLikeReview(id)}
                     onClose={() => setSelectedCourseId(null)}

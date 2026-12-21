@@ -21,6 +21,9 @@ type Props = {
     loading: boolean;
     isFavorite: boolean;
     likedReviews: number[];
+    profileName?: string;
+    currentAuthorKey?: string | null;
+    linkedAuthorKeys?: string[];
     onToggleFavorite: (id: number) => void;
     onToggleLikeReview: (id: number) => void;
     onOpenPostModal: (courseId: number) => void;
@@ -54,6 +57,9 @@ export function CourseDetailModal({
     loading,
     isFavorite,
     likedReviews,
+    profileName,
+    currentAuthorKey = null,
+    linkedAuthorKeys = [],
     onToggleFavorite,
     onToggleLikeReview,
     onOpenPostModal,
@@ -270,7 +276,17 @@ export function CourseDetailModal({
                         <div className="space-y-2.5">
                             {sortedReviews.map((r) => {
                                 const parsed = decodeReviewMeta(r.comment);
-                                const authorName = cleanText(parsed.userName || "情報太郎");
+                                const keyMatch = (r.comment ?? "").match(/\[投稿者キー:([^\]]+)\]/);
+                                const reviewKey = keyMatch?.[1]?.trim() ?? "";
+                                const ownedKeys = new Set(
+                                    [currentAuthorKey, ...linkedAuthorKeys]
+                                        .map((k) => (typeof k === "string" ? k.trim() : ""))
+                                        .filter(Boolean)
+                                );
+                                const isOwnReview = Boolean(reviewKey && ownedKeys.has(reviewKey));
+                                const authorName = isOwnReview && profileName?.trim()
+                                    ? cleanText(profileName)
+                                    : cleanText(parsed.userName || "情報太郎");
                                 const liked = likedReviews.includes(r.id);
                                 return (
                                     <div key={r.id} className="p-4 rounded-xl border border-stone-200/80 bg-white space-y-2">
