@@ -454,10 +454,75 @@ export default function CoursesPage() {
         setPage(1);
     };
 
-    const toggleLikeReview = (reviewId: number) => {
+    const toggleLikeReview = async (reviewId: number) => {
+        const voterKey = (authEmail?.trim().toLowerCase() || authorKey.trim());
+        const prevLiked = likedReviews.includes(reviewId);
+        const prevCount = reviewsByCourse[selectedCourseId ?? -1]?.find((r) => r.id === reviewId)?.helpfulCount;
+
         setLikedReviews((prev) =>
             prev.includes(reviewId) ? prev.filter((id) => id !== reviewId) : [...prev, reviewId]
         );
+        if (selectedCourseId != null) {
+            setReviewsByCourse((prev) => {
+                const list = prev[selectedCourseId] ?? [];
+                return {
+                    ...prev,
+                    [selectedCourseId]: list.map((r) =>
+                        r.id === reviewId
+                            ? { ...r, helpfulCount: Math.max(0, (r.helpfulCount ?? 0) + (prevLiked ? -1 : 1)) }
+                            : r
+                    ),
+                };
+            });
+        }
+
+        if (!voterKey) return;
+
+        try {
+            const res = await fetch(`/api/reviews/${reviewId}/helpful`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ voterKey }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const serverLiked = Boolean(data.liked);
+            const serverCount = typeof data.helpfulCount === "number" ? data.helpfulCount : undefined;
+
+            setLikedReviews((prev) =>
+                serverLiked
+                    ? (prev.includes(reviewId) ? prev : [...prev, reviewId])
+                    : prev.filter((id) => id !== reviewId)
+            );
+            if (typeof serverCount === "number") {
+                setReviewsByCourse((prev) => {
+                    const next: typeof prev = {};
+                    for (const [cid, list] of Object.entries(prev)) {
+                        next[Number(cid)] = list.map((r) =>
+                            r.id === reviewId ? { ...r, helpfulCount: serverCount } : r
+                        );
+                    }
+                    return next;
+                });
+            }
+        } catch {
+            setLikedReviews((prev) =>
+                prevLiked
+                    ? (prev.includes(reviewId) ? prev : [...prev, reviewId])
+                    : prev.filter((id) => id !== reviewId)
+            );
+            if (selectedCourseId != null && typeof prevCount === "number") {
+                setReviewsByCourse((prev) => {
+                    const list = prev[selectedCourseId] ?? [];
+                    return {
+                        ...prev,
+                        [selectedCourseId]: list.map((r) =>
+                            r.id === reviewId ? { ...r, helpfulCount: prevCount } : r
+                        ),
+                    };
+                });
+            }
+        }
     };
 
     const toggleFavorite = (courseId: number) => {
