@@ -760,10 +760,14 @@ export default function CoursesPage() {
             const revs = reviewsByCourse[c.id] ?? [];
             for (const r of revs) {
                 const rawComment = r.comment ?? "";
+                const parsedEmail = extractAuthorEmail(rawComment)?.trim().toLowerCase() ?? "";
                 const parsedKey = extractAuthorKey(rawComment)?.trim() ?? "";
                 const cleanedComment = rawComment.replace(/\n?\[投稿者メール:[^\]]+\]\s*/g, "").trim();
 
-                if (parsedKey && linkedKeys.has(parsedKey)) {
+                const matchesLinkedKey = Boolean(parsedKey && linkedKeys.has(parsedKey));
+                const matchesEmail = Boolean(parsedEmail && parsedEmail === normalizedAuthEmail);
+
+                if (matchesLinkedKey || matchesEmail) {
                     items.push({
                         id: r.id,
                         courseId: c.id,
