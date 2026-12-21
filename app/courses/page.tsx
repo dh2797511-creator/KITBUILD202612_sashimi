@@ -309,6 +309,51 @@ export default function CoursesPage() {
         }
     }, [authEmail]);
 
+    useEffect(() => {
+        if (loggedOut || !authEmail) return;
+        const trimmedName = profileName.trim();
+        if (!trimmedName || trimmedName === "ゲスト") return;
+
+        let keysToSync: string[] = [];
+        try {
+            const globalKey = window.localStorage.getItem(AUTHOR_KEY_STORAGE)?.trim();
+            const scoped = getStorageKeys(authEmail.trim().toLowerCase());
+            const scopedKey = window.localStorage.getItem(scoped.authorKey)?.trim();
+            const linkedRaw = window.localStorage.getItem(scoped.linkedAuthorKeys);
+            const linked = linkedRaw ? JSON.parse(linkedRaw) : [];
+            keysToSync = Array.from(
+                new Set(
+                    [
+                        authorKey?.trim(),
+                        globalKey,
+                        scopedKey,
+                        ...(Array.isArray(linked) ? linked : []),
+                    ].filter((k): k is string => typeof k === "string" && k.length > 0)
+                )
+            );
+        } catch {
+            keysToSync = authorKey?.trim() ? [authorKey.trim()] : [];
+        }
+
+        if (keysToSync.length === 0) return;
+
+        const timer = window.setTimeout(() => {
+            for (const key of keysToSync) {
+                void fetch("/api/profile", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        authorKey: key,
+                        displayName: trimmedName,
+                        avatarUrl: profileAvatar,
+                    }),
+                }).catch(() => {});
+            }
+        }, 250);
+
+        return () => window.clearTimeout(timer);
+    }, [authEmail, authorKey, loggedOut, profileAvatar, profileName]);
+
     const fetchCourseDetail = useCallback(async (courseId: number) => {
         try {
             const voterKey = (authEmail?.trim().toLowerCase() || authorKey.trim());

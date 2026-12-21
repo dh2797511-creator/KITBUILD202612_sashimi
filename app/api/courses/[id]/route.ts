@@ -121,7 +121,7 @@ export async function GET(
             reviews = fallbackRes.rows.map((r) => ({ ...r, helpfulCount: 0 }));
         }
 
-        const profileMap = new Map<string, string>();
+        const profileMap = new Map<string, { displayName: string; avatarUrl: string | null }>();
         try {
             const keys = Array.from(
                 new Set(
@@ -137,7 +137,7 @@ export async function GET(
             if (keys.length > 0) {
                 const profRes = await pool.query(
                     `
-                    SELECT "authorKey", "displayName"
+                    SELECT "authorKey", "displayName", "avatarUrl"
                     FROM "public"."AuthorProfile"
                     WHERE "authorKey" = ANY($1::text[])
                     `,
@@ -145,7 +145,10 @@ export async function GET(
                 );
                 for (const row of profRes.rows) {
                     if (typeof row.authorKey === "string" && typeof row.displayName === "string") {
-                        profileMap.set(row.authorKey, row.displayName);
+                        profileMap.set(row.authorKey, {
+                            displayName: row.displayName,
+                            avatarUrl: typeof row.avatarUrl === "string" ? row.avatarUrl : null,
+                        });
                     }
                 }
             }
@@ -153,7 +156,16 @@ export async function GET(
             // AuthorProfile 未作成時などは既存 comment のまま返す
         }
 
-        const resolvedReviews = applyProfileNamesToReviews(reviews, profileMap);
+        const resolvedReviews = reviews.map((r: { comment?: string | null }) => {
+            const comment = typeof r.comment === "string" ? r.comment : "";
+            const key = comment.match(AUTHOR_KEY_RE)?.[1]?.trim() ?? "";
+            const prof = key ? profileMap.get(key) : undefined;
+            if (!prof) return { ...r, authorAvatar: null };
+            const nextComment = AUTHOR_NAME_RE.test(comment)
+                ? comment.replace(AUTHOR_NAME_RE, `[投稿者:${prof.displayName}]`)
+                : `[投稿者:${prof.displayName}] ${comment}`;
+            return { ...r, comment: nextComment, authorAvatar: prof.avatarUrl };
+        });
 
         return NextResponse.json({
             course,

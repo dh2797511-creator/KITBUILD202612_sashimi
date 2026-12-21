@@ -11,9 +11,13 @@ async function ensureAuthorProfileTable() {
         CREATE TABLE IF NOT EXISTS "public"."AuthorProfile" (
             "authorKey" text PRIMARY KEY,
             "displayName" text NOT NULL,
+            "avatarUrl" text,
             "updatedAt" timestamptz NOT NULL DEFAULT now()
         )
         `
+    );
+    await pool.query(
+        `ALTER TABLE "public"."AuthorProfile" ADD COLUMN IF NOT EXISTS "avatarUrl" text`
     );
 }
 
@@ -27,7 +31,7 @@ export async function GET(req: NextRequest) {
         await ensureAuthorProfileTable();
         const { rows } = await pool.query(
             `
-            SELECT "authorKey", "displayName", "updatedAt"
+            SELECT "authorKey", "displayName", "avatarUrl", "updatedAt"
             FROM "public"."AuthorProfile"
             WHERE "authorKey" = $1
             `,
@@ -43,8 +47,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
     try {
         const body = await req.json();
-        const authorKey = typeof body.authorKey === "string" ? body.authorKey.trim().slice(0, 128) : "";
-        const displayName = typeof body.displayName === "string" ? body.displayName.trim().slice(0, 80) : "";
+        const authorKey =
+            typeof body.authorKey === "string" ? body.authorKey.trim().slice(0, 128) : "";
+        const displayName =
+            typeof body.displayName === "string" ? body.displayName.trim().slice(0, 80) : "";
+        const avatarUrl =
+            typeof body.avatarUrl === "string" && body.avatarUrl.trim()
+                ? body.avatarUrl.trim().slice(0, 2_000_000)
+                : null;
 
         if (!authorKey || !displayName) {
             return NextResponse.json(
@@ -56,15 +66,18 @@ export async function POST(req: NextRequest) {
         await ensureAuthorProfileTable();
         await pool.query(
             `
-            INSERT INTO "public"."AuthorProfile" ("authorKey", "displayName", "updatedAt")
-            VALUES ($1, $2, now())
+            INSERT INTO "public"."AuthorProfile" ("authorKey", "displayName", "avatarUrl", "updatedAt")
+            VALUES ($1, $2, $3, now())
             ON CONFLICT ("authorKey")
-            DO UPDATE SET "displayName" = EXCLUDED."displayName", "updatedAt" = now()
+            DO UPDATE SET
+                "displayName" = EXCLUDED."displayName",
+                "avatarUrl" = EXCLUDED."avatarUrl",
+                "updatedAt" = now()
             `,
-            [authorKey, displayName]
+            [authorKey, displayName, avatarUrl]
         );
 
-        return NextResponse.json({ ok: true, authorKey, displayName });
+        return NextResponse.json({ ok: true, authorKey, displayName, avatarUrl });
     } catch (error) {
         console.error("POST /api/profile error:", error);
         return NextResponse.json({ error: "プロフィールの保存に失敗しました" }, { status: 500 });
