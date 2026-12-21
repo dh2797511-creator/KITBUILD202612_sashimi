@@ -754,7 +754,23 @@ export default function CoursesPage() {
             }
         }
 
-        // 2パス目: リンク済み authorKey で抽出（メールタグは除去）
+        // 救済用: この端末で投稿/編集した reviewId の控え（キー無し過去投稿の救済）
+        const savedReviewIds = new Set<number>();
+        try {
+            const myIdsKey = `kitbuild_my_review_ids_v1:${normalizedAuthEmail}`;
+            const rawIds = window.localStorage.getItem(myIdsKey);
+            const parsedIds = rawIds ? JSON.parse(rawIds) : [];
+            if (Array.isArray(parsedIds)) {
+                for (const id of parsedIds) {
+                    const num = Number(id);
+                    if (Number.isFinite(num)) savedReviewIds.add(num);
+                }
+            }
+        } catch {
+            // ignore storage errors
+        }
+
+        // 2パス目: リンク済み authorKey / メール / 控えID で抽出（メールタグは除去）
         const items: SubmittedReviewSummary[] = [];
         for (const c of courses) {
             const revs = reviewsByCourse[c.id] ?? [];
@@ -766,8 +782,9 @@ export default function CoursesPage() {
 
                 const matchesLinkedKey = Boolean(parsedKey && linkedKeys.has(parsedKey));
                 const matchesEmail = Boolean(parsedEmail && parsedEmail === normalizedAuthEmail);
+                const matchesSavedId = !parsedKey && !parsedEmail && savedReviewIds.has(r.id);
 
-                if (matchesLinkedKey || matchesEmail) {
+                if (matchesLinkedKey || matchesEmail || matchesSavedId) {
                     items.push({
                         id: r.id,
                         courseId: c.id,
@@ -1402,6 +1419,35 @@ export default function CoursesPage() {
                         }
                         await fetchCourseDetail(courseId);
                         await fetchCourses();
+                        try {
+                            const emailKey = authEmail?.trim().toLowerCase();
+                            const currentKey = window.localStorage.getItem(AUTHOR_KEY_STORAGE)?.trim();
+                            if (emailKey && currentKey) {
+                                const res = await fetch(`/api/courses/${courseId}`, { cache: "no-store" });
+                                if (res.ok) {
+                                    const data = await res.json();
+                                    const revs = Array.isArray(data.reviews) ? data.reviews : [];
+                                    const mine = revs.filter(
+                                        (r: { id?: number; comment?: string | null }) =>
+                                            typeof r.id === "number" &&
+                                            typeof r.comment === "string" &&
+                                            r.comment.includes(`[投稿者キー:${currentKey}]`)
+                                    );
+                                    if (mine.length > 0) {
+                                        const storageKey = `kitbuild_my_review_ids_v1:${emailKey}`;
+                                        const prevRaw = window.localStorage.getItem(storageKey);
+                                        const prevList = prevRaw ? JSON.parse(prevRaw) : [];
+                                        const set = new Set<number>(
+                                            Array.isArray(prevList) ? prevList.map(Number).filter(Number.isFinite) : []
+                                        );
+                                        for (const m of mine) set.add(m.id);
+                                        window.localStorage.setItem(storageKey, JSON.stringify([...set]));
+                                    }
+                                }
+                            }
+                        } catch {
+                            // ignore storage errors
+                        }
                     }}
                 />
             )}
